@@ -45,7 +45,8 @@ export class AsciiDocConverter implements DocumentConverter {
   private citationHandler: CitationHandler;
   private performanceOptimizer: PerformanceOptimizer;
   private edgeCaseRules: AsciiDocEdgeCaseRules[] = [];
-  
+  private currentOptions: ConversionOptions | null = null;
+
   constructor() {
     this.madCapPreprocessor = new MadCapPreprocessor();
     this.htmlPreprocessor = new HTMLPreprocessor();
@@ -126,7 +127,7 @@ export class AsciiDocConverter implements DocumentConverter {
           }
           
           // Check if collapsible blocks should be used (default: false)
-          const useCollapsible = false; // TODO: Get from options
+          const useCollapsible = this.currentOptions?.asciidocOptions?.useCollapsibleBlocks ?? false;
           
           if (useCollapsible) {
             return `\n.${title}\n[%collapsible]\n====\n${content.trim()}\n====\n`;
@@ -341,8 +342,9 @@ export class AsciiDocConverter implements DocumentConverter {
   }
   
   async convert(input: string, options: ConversionOptions): Promise<ConversionResult> {
+    this.currentOptions = options;
     const warnings: string[] = [];
-    
+
     try {
       console.log('AsciiDocConverter: Starting conversion');
       
