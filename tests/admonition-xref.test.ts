@@ -162,8 +162,9 @@ describe('AsciiDoc Converter - Admonitions and Cross-references', () => {
       
       // Should have proper nesting markers
       expect(result.content).toContain('. Item 1');
-      expect(result.content).toContain('.. Sub item a');
-      expect(result.content).toContain('.. Sub item b');
+      expect(result.content).toContain('[loweralpha]');
+      expect(result.content).toContain('a. Sub item a');
+      expect(result.content).toContain('b. Sub item b');
       expect(result.content).toContain('. Item 2');
     });
   });
@@ -205,8 +206,9 @@ describe('AsciiDoc Converter - Admonitions and Cross-references', () => {
       // Check all fixes work together
       expect(result.content).toContain('= Test Document');
       expect(result.content).toContain('. First step');
-      expect(result.content).toContain('.. Sub step a');
-      expect(result.content).toContain('.. Sub step b');
+      expect(result.content).toContain('[loweralpha]');
+      expect(result.content).toContain('a. Sub step a');
+      expect(result.content).toContain('b. Sub step b');
       expect(result.content).toContain('. Second step');
       expect(result.content).toContain('NOTE: This is important information');
       expect(result.content).toContain('see xref:reference.adoc[Reference Guide]');

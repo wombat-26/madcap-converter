@@ -5,7 +5,7 @@
 import { BatchService, BatchConversionOptions, BatchConversionResult } from '../../src/core/services/batch-service.js';
 import { DocumentService } from '../../src/core/services/document-service.js';
 import { ConversionResult } from '../../src/core/types/index.js';
-import { promises as fs } from 'fs';
+import fs from 'fs/promises';
 import { join, dirname } from 'path';
 import { tmpdir } from 'os';
 
@@ -13,7 +13,18 @@ import { tmpdir } from 'os';
 jest.mock('../../src/core/services/document-service.js');
 jest.mock('../../src/core/services/toc-discovery.js');
 jest.mock('../../src/core/toc-service.js');
-jest.mock('fs/promises');
+jest.mock('fs/promises', () => ({
+  mkdir: jest.fn(),
+  readdir: jest.fn(),
+  readFile: jest.fn(),
+  writeFile: jest.fn(),
+  stat: jest.fn(),
+  access: jest.fn(),
+  copyFile: jest.fn(),
+  rm: jest.fn(),
+  unlink: jest.fn(),
+  rename: jest.fn(),
+}));
 
 const mockFs = fs as jest.Mocked<typeof fs>;
 const MockDocumentService = DocumentService as jest.MockedClass<typeof DocumentService>;
@@ -29,8 +40,13 @@ describe('BatchService', () => {
     
     // Create fresh instance
     batchService = new BatchService();
-    mockDocumentService = new MockDocumentService() as jest.Mocked<DocumentService>;
-    
+
+    // Create mock document service with explicit method mocks
+    mockDocumentService = {
+      convertDocument: jest.fn(),
+      convert: jest.fn(),
+    } as any;
+
     // Replace the private documentService with our mock
     (batchService as any).documentService = mockDocumentService;
     

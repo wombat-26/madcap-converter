@@ -5,7 +5,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MadCapConverterWebUI } from '../../components/madcap-converter-web-ui';
+import MadCapConverterWebUI from '../../components/madcap-converter-web-ui';
 
 // Mock fetch for API calls
 const mockFetch = jest.fn();

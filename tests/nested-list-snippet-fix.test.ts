@@ -1,4 +1,4 @@
-import { AsciiDocConverter } from '../build/converters/asciidoc-converter.js';
+import { AsciiDocConverter } from '../src/core/converters/asciidoc-converter.js';
 
 describe('Nested List Snippet Fix', () => {
   let converter: AsciiDocConverter;
