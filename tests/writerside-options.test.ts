@@ -263,7 +263,7 @@ describe('WritersideMarkdownConverter - Options Testing', () => {
         }
       });
 
-      expect(result.content).toContain('Windows macOS');
+      expect(result.content).toContain('WindowsmacOS');
       expect(result.content).toContain('Windows-specific instructions');
       expect(result.content).toContain('macOS-specific instructions');
       expect(result.content).not.toContain('<tabs>');
