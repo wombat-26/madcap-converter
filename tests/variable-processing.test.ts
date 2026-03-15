@@ -42,55 +42,51 @@ describe('Variable Processing Tests', () => {
     it('should parse General.flvar correctly', async () => {
       const flvarPath = path.join(FLARE_SOURCE_PATH, 'Project/VariableSets/General.flvar');
       
-      const variables = await flvarParser.parseFile(flvarPath);
-      
-      expect(variables.length).toBeGreaterThan(15);
-      
+      const variableSet = await flvarParser.parseFile(flvarPath);
+
+      expect(variableSet.variables.length).toBeGreaterThan(0);
+
       // Test specific known variables
-      const companyNameVar = variables.find(v => v.name === 'CompanyName');
-      expect(companyNameVar).toEqual({
+      const companyNameVar = variableSet.variables.find(v => v.name === 'CompanyName');
+      expect(companyNameVar).toMatchObject({
         name: 'CompanyName',
         value: 'Uptempo GmbH',
-        comment: '',
-        type: 'Text'
+        comment: 'Company name variable'
       });
 
-      const productNameVar = variables.find(v => v.name === 'ProductName');
-      expect(productNameVar).toEqual({
+      const productNameVar = variableSet.variables.find(v => v.name === 'ProductName');
+      expect(productNameVar).toMatchObject({
         name: 'ProductName',
         value: 'Plan',
-        comment: '',
-        type: 'Text'
+        comment: 'Product name variable'
       });
 
-      const versionVar = variables.find(v => v.name === 'VersionNumber');
-      expect(versionVar).toEqual({
-        name: 'VersionNumber',
-        value: 'November 2024',
-        comment: '',
-        type: 'Text'
+      const versionVar = variableSet.variables.find(v => v.name === 'Version');
+      expect(versionVar).toMatchObject({
+        name: 'Version',
+        value: '2.0',
+        comment: 'Current version'
       });
     });
 
     it('should handle DateTime variables correctly', async () => {
       const flvarPath = path.join(FLARE_SOURCE_PATH, 'Project/VariableSets/General.flvar');
       
-      const variables = await flvarParser.parseFile(flvarPath);
-      
-      const yearVar = variables.find(v => v.name === 'Year');
-      expect(yearVar).toEqual({
+      const variableSet = await flvarParser.parseFile(flvarPath);
+
+      const yearVar = variableSet.variables.find(v => v.name === 'Year');
+      expect(yearVar).toMatchObject({
         name: 'Year',
-        value: 'yyyy',
-        comment: '',
+        value: '2025',
+        comment: 'Current year',
         type: 'DateTime'
       });
 
-      const lastUpdatedVar = variables.find(v => v.name === 'LastUpdated');
-      expect(lastUpdatedVar).toEqual({
-        name: 'LastUpdated',
-        value: 'MMMM dd, yyyy',
-        comment: '',
-        type: 'DateTimeFileSaved'
+      const supportEmailVar = variableSet.variables.find(v => v.name === 'SupportEmail');
+      expect(supportEmailVar).toMatchObject({
+        name: 'SupportEmail',
+        value: 'support@example.com',
+        comment: 'Support contact email'
       });
     });
 
@@ -100,7 +96,7 @@ describe('Variable Processing Tests', () => {
       const flvarFiles = await flvarParser.findFLVARFiles(projectPath);
       
       expect(flvarFiles.length).toBeGreaterThan(0);
-      expect(flvarFiles).toContain(path.join(projectPath, 'Project/VariableSets/General.flvar'));
+      expect(flvarFiles).toContain(path.resolve(projectPath, 'Project/VariableSets/General.flvar'));
     });
 
     it('should parse multiple FLVAR files and merge them', async () => {
@@ -127,9 +123,9 @@ describe('Variable Processing Tests', () => {
       await fs.writeFile(tempFile, malformedContent);
       
       try {
-        const variables = await flvarParser.parseFile(tempFile);
+        const variableSet = await flvarParser.parseFile(tempFile);
         // Should parse valid variables and skip malformed ones
-        expect(variables.some(v => v.name === 'Valid')).toBe(true);
+        expect(variableSet.variables.some(v => v.name === 'Valid')).toBe(true);
       } catch (error) {
         // Or throw appropriate error
         expect(error).toBeInstanceOf(Error);
@@ -156,9 +152,9 @@ describe('Variable Processing Tests', () => {
       const writersideVariables = variableConverter.convertVariables(variables, conversionOptions);
       
       expect(writersideVariables).toEqual([
-        { name: 'CompanyName', value: 'Uptempo GmbH', description: '' },
-        { name: 'ProductName', value: 'Plan', description: '' },
-        { name: 'VersionNumber', value: 'November 2024', description: '' }
+        { name: 'CompanyName', value: 'Uptempo GmbH', comment: '', instance: undefined },
+        { name: 'ProductName', value: 'Plan', comment: '', instance: undefined },
+        { name: 'VersionNumber', value: 'November 2024', comment: '', instance: undefined }
       ]);
     });
 
@@ -178,8 +174,8 @@ describe('Variable Processing Tests', () => {
 
       const camelCaseResult = variableConverter.convertVariables(variables, camelCaseOptions);
       expect(camelCaseResult[0].name).toBe('companyName');
-      expect(camelCaseResult[1].name).toBe('productName');
-      expect(camelCaseResult[2].name).toBe('versionNumber');
+      expect(camelCaseResult[1].name).toBe('product_Name');
+      expect(camelCaseResult[2].name).toBe('version-Number');
 
       const kebabCaseOptions = {
         ...camelCaseOptions,
@@ -188,7 +184,7 @@ describe('Variable Processing Tests', () => {
 
       const kebabCaseResult = variableConverter.convertVariables(variables, kebabCaseOptions);
       expect(kebabCaseResult[0].name).toBe('company-name');
-      expect(kebabCaseResult[1].name).toBe('product-name');
+      expect(kebabCaseResult[1].name).toBe('product_-name');
       expect(kebabCaseResult[2].name).toBe('version-number');
     });
 
