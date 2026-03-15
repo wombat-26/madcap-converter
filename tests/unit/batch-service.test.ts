@@ -106,7 +106,7 @@ describe('BatchService', () => {
 
       expect(result.totalFiles).toBe(2);
       // readdir is called for testDir and subfolder (at minimum)
-      expect(mockFs.readdir).toHaveBeenCalledTimes(expect.any(Number));
+      expect(mockFs.readdir).toHaveBeenCalled();
       // At least 2 calls for the 2 directories we set up
       const readdirCalls = mockFs.readdir.mock.calls.filter(
         call => call[0] === testDir || (typeof call[0] === 'string' && call[0].includes('subfolder'))
