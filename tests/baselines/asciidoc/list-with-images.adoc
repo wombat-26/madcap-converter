@@ -5,6 +5,6 @@
 :source-highlighter: highlight.js
 
 . Text item
-. Item with image
+. Item with image 
 
 image::test.png[Test Image]

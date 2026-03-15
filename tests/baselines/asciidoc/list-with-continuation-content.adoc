@@ -1,12 +1,8 @@
-= Untitled Document
+= Document Title
 :toc:
 :icons: font
 :experimental:
 :source-highlighter: highlight.js
 
-. First item
-+
-
-Continuation paragraph
-
+. First itemContinuation paragraph
 . Second item

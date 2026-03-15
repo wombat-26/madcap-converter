@@ -36,7 +36,7 @@ describe('Emphasis Spacing Tests', () => {
     {
       name: 'multiple emphasis without spaces',
       input: '<p><em>First</em><em>Second</em></p>',
-      expected: '*First**Second*'
+      expected: '*First* *Second*'
     },
     {
       name: 'emphasis at start',

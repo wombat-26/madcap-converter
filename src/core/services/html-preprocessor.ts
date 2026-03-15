@@ -844,7 +844,9 @@ export class HTMLPreprocessor {
       .replace(/Â©/g, '©')               // copyright
       .replace(/Â°/g, '°');              // degree
     
-    return text.trim();
+    // Only trim leading/trailing newlines, preserve spaces
+    // (spaces may be significant between inline elements like <span>)
+    return text.replace(/^\n+|\n+$/g, '');
   }
 
   /**

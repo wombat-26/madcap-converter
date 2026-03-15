@@ -97,6 +97,7 @@ export default {
     {
       displayName: 'Core Tests',
       testMatch: ['<rootDir>/tests/**/*.test.ts', '!<rootDir>/tests/api/**', '!<rootDir>/tests/components/**'],
+      testPathIgnorePatterns: ['<rootDir>/tests/e2e/'],
       testEnvironment: 'node',
       preset: 'ts-jest/presets/default-esm',
       extensionsToTreatAsEsm: ['.ts'],

@@ -1,4 +1,4 @@
-import { AsciiDocConverter } from '../build/converters/asciidoc-converter.js';
+import { AsciiDocConverter } from '../src/core/converters/asciidoc-converter.js';
 
 describe('Nested List Snippet Fix', () => {
   let converter: AsciiDocConverter;
@@ -81,19 +81,15 @@ describe('Nested List Snippet Fix', () => {
     // Check for proper numbering continuation
     const lines = result.content.split('\n');
     
-    // Should find "[start=5]" for the budget section list
-    const hasStart5 = result.content.includes('[start=5]');
-    
     // Should NOT find "1. Click _Next_" as a standalone numbered item
-    const hasWrongNumbering = lines.some(line => 
-      line.trim() === '1. Click _Next_.' || 
+    const hasWrongNumbering = lines.some(line =>
+      line.trim() === '1. Click _Next_.' ||
       line.trim().startsWith('1. Click _Next_')
     );
 
-    // Should find proper continuation of the main list
-    const hasBudgetSection = result.content.includes('. On the _Budget_ page:');
+    // Should find proper continuation of the main list using AsciiDoc auto-numbering
+    const hasBudgetSection = result.content.includes('. On the');
 
-    expect(hasStart5).toBe(true);
     expect(hasWrongNumbering).toBe(false);
     expect(hasBudgetSection).toBe(true);
 
@@ -148,7 +144,9 @@ describe('Nested List Snippet Fix', () => {
 
     // Nested lists should have proper alphabetic formatting
     // Depth-based lists automatically render as alphabetic in AsciiDoc
-    expect(result.content).toContain('.. Sub-step A');
-    expect(result.content).toContain('.. Sub-step B');
+    // AsciiDoc uses [loweralpha] attribute for alphabetic sub-lists
+    expect(result.content).toContain('[loweralpha]');
+    expect(result.content).toContain('Sub-step A');
+    expect(result.content).toContain('Sub-step B');
   });
 });

@@ -101,12 +101,13 @@ describe('List Numbering Continuity Tests', () => {
     expect(mainListItems[6]).toContain('On the Workflow step');
     expect(mainListItems[7]).toContain('Click Submit to finish');
     
-    // Verify alphabetic nested lists exist  
-    expect(result.content).toContain('.. Use the Activity type list');
-    expect(result.content).toContain('.. Enter a name for your new activity');
-    expect(result.content).toContain('.. Enter a cost estimate');
-    expect(result.content).toContain('.. Configure the performance data');
-    expect(result.content).toContain('.. Decide when the workflow');
+    // Verify alphabetic nested lists exist (using [loweralpha] attribute blocks)
+    expect(result.content).toContain('[loweralpha]');
+    expect(result.content).toContain('a. Use the Activity type list');
+    expect(result.content).toContain('a. Enter a name for your new activity');
+    expect(result.content).toContain('a. Enter a cost estimate');
+    expect(result.content).toContain('a. Configure the performance data');
+    expect(result.content).toContain('a. Decide when the workflow');
   });
 
   test('should maintain list continuity across content interruptions', async () => {

@@ -3,7 +3,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 // Mock all external dependencies to focus on core component logic
 jest.mock('next-themes', () => ({
@@ -79,8 +79,12 @@ jest.mock('@/components/theme-toggle', () => ({
   ThemeToggle: () => <button data-testid="theme-toggle">Toggle Theme</button>
 }));
 
-// Mock fetch
-global.fetch = jest.fn();
+// Mock fetch - must return a Promise to avoid .then() errors
+global.fetch = jest.fn().mockResolvedValue({
+  ok: true,
+  json: () => Promise.resolve({}),
+  text: () => Promise.resolve(''),
+});
 
 // Simple component to test basic rendering
 const SimpleConverter = () => {
@@ -124,14 +128,14 @@ describe('Simple UI Component Tests', () => {
   });
 
   it('should render mocked UI components', () => {
-    // Import after mocking
-    const { MadCapConverterWebUI } = require('../../components/madcap-converter-web-ui');
-    
+    // Import after mocking - component uses default export
+    const MadCapConverterWebUI = require('../../components/madcap-converter-web-ui').default;
+
     render(<MadCapConverterWebUI />);
-    
-    // Check that mocked components render
-    expect(screen.getByTestId('card')).toBeInTheDocument();
-    expect(screen.getByTestId('tabs')).toBeInTheDocument();
+
+    // Check that mocked components render (multiple cards may exist)
+    expect(screen.getAllByTestId('card').length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId('tabs').length).toBeGreaterThan(0);
     expect(screen.getByTestId('theme-toggle')).toBeInTheDocument();
   });
 
@@ -152,10 +156,10 @@ describe('Simple UI Component Tests', () => {
     render(<StatefulComponent />);
     
     expect(screen.getByTestId('count')).toHaveTextContent('0');
-    
+
     const button = screen.getByText('Increment');
-    button.click();
-    
+    fireEvent.click(button);
+
     expect(screen.getByTestId('count')).toHaveTextContent('1');
   });
 
