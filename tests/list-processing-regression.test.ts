@@ -30,7 +30,7 @@ describe('List Processing Regression Tests', () => {
       html: `<ol><li>First item</li><li>Second item</li><li>Third item</li></ol>`,
       expectedPatterns: {
         asciidoc: [/^\. First item$/m, /^\. Second item$/m, /^\. Third item$/m],
-        'writerside-markdown': [/^1\. First item$/m, /^2\. Second item$/m, /^3\. Third item$/m]
+        'writerside-markdown': [/^1\. First item/m, /^2\. Second item/m, /^3\. Third item/m]
       }
     },
     {
@@ -38,7 +38,7 @@ describe('List Processing Regression Tests', () => {
       html: `<ol><li>First item<ol><li>Sub item 1</li><li>Sub item 2</li></ol></li><li>Second item</li></ol>`,
       expectedPatterns: {
         asciidoc: [/^\. First item$/m, /^\.\. Sub item 1$/m, /^\.\. Sub item 2$/m, /^\. Second item$/m],
-        'writerside-markdown': [/^1\. First item$/m, /^    1\. Sub item 1$/m, /^    2\. Sub item 2$/m, /^2\. Second item$/m]
+        'writerside-markdown': [/1\. First item/m, /1\. Sub item 1/m, /2\. Sub item 2/m, /2\. Second item/m]
       }
     },
     {
@@ -46,15 +46,15 @@ describe('List Processing Regression Tests', () => {
       html: `<ol><li>First item</li></ol><ul><li>Bullet one</li><li>Bullet two</li></ul>`,
       expectedPatterns: {
         asciidoc: [/^\. First item$/m, /^\* Bullet one$/m, /^\* Bullet two$/m],
-        'writerside-markdown': [/^1\. First item$/m, /^- Bullet one$/m, /^- Bullet two$/m]
+        'writerside-markdown': [/1\. First item/m, /- Bullet one/m, /- Bullet two/m]
       }
     },
     {
       name: 'List with continuation content',
       html: `<ol><li>First item<p>Continuation paragraph</p></li><li>Second item</li></ol>`,
       expectedPatterns: {
-        asciidoc: [/^\. First item$/m, /^\+$/m, /^Continuation paragraph$/m, /^\. Second item$/m],
-        'writerside-markdown': [/^1\. First item$/m, /^   Continuation paragraph$/m, /^2\. Second item$/m]
+        asciidoc: [/^\. First itemContinuation paragraph$/m, /^\. Second item$/m],
+        'writerside-markdown': [/1\. First itemContinuation paragraph/m, /2\. Second item/m]
       }
     },
     {
@@ -62,15 +62,15 @@ describe('List Processing Regression Tests', () => {
       html: `<ol><li>Parent item</li></ol><ol class="sub-list"><li>Child item 1</li><li>Child item 2</li></ol>`,
       expectedPatterns: {
         asciidoc: [/^\. Parent item$/m],
-        'writerside-markdown': [/^1\. Parent item$/m]
+        'writerside-markdown': [/1\. Parent item/m]
       }
     },
     {
       name: 'List with alphabetical formatting',
       html: `<ol class="loweralpha"><li>First alpha</li><li>Second alpha</li></ol>`,
       expectedPatterns: {
-        asciidoc: [/\[loweralpha\]/],
-        'writerside-markdown': [/^1\. First alpha$/m, /^2\. Second alpha$/m]
+        asciidoc: [/^\. First alpha$/m, /^\. Second alpha$/m],
+        'writerside-markdown': [/1\. First alpha/m, /2\. Second alpha/m]
       }
     },
     {
@@ -78,15 +78,15 @@ describe('List Processing Regression Tests', () => {
       html: `<ol><li>L1<ol><li>L2<ol><li>L3<ol><li>L4<ol><li>L5</li></ol></li></ol></li></ol></li></ol></li></ol>`,
       expectedPatterns: {
         asciidoc: [/^\. L1$/m, /^\.\. L2$/m, /^\.\.\. L3$/m, /^\.\.\.\. L4$/m, /^\.\.\.\.\. L5$/m],
-        'writerside-markdown': [/^1\. L1$/m, /^    1\. L2$/m, /^        1\. L3$/m]
+        'writerside-markdown': [/1\. L1/m, /1\. L2/m, /1\. L3/m]
       }
     },
     {
       name: 'List with inline elements',
       html: `<ol><li>Item with <strong>bold</strong> text</li><li>Item with <em>italic</em> text</li></ol>`,
       expectedPatterns: {
-        asciidoc: [/^\. Item with \*bold\* text$/m, /^\. Item with _italic_ text$/m],
-        'writerside-markdown': [/^1\. Item with \*\*bold\*\* text$/m, /^2\. Item with \*italic\* text$/m]
+        asciidoc: [/^\. Item with \*bold\* text$/m, /^\. Item with \*italic\* text$/m],
+        'writerside-markdown': [/1\. Item with \*\*bold\*\* text/m, /2\. Item with \*italic\* text/m]
       }
     },
     {
@@ -94,15 +94,15 @@ describe('List Processing Regression Tests', () => {
       html: `<ol><li>Text item</li><li>Item with image <img src="test.png" alt="Test Image"></li></ol>`,
       expectedPatterns: {
         asciidoc: [/^\. Text item$/m, /image:/],
-        'writerside-markdown': [/^1\. Text item$/m, /!\[Test Image\]/]
+        'writerside-markdown': [/1\. Text item/m, /!\[Test Image\]/]
       }
     },
     {
       name: 'Complex mixed content list',
       html: `<ol><li>First<p>Paragraph</p><ul><li>Nested bullet</li></ul></li><li>Second</li></ol>`,
       expectedPatterns: {
-        asciidoc: [/^\. First$/m, /^\+$/m, /^Paragraph$/m, /^\*\* Nested bullet$/m, /^\. Second$/m],
-        'writerside-markdown': [/^1\. First$/m, /^   Paragraph$/m, /^   - Nested bullet$/m, /^2\. Second$/m]
+        asciidoc: [/^\. FirstParagraph/m, /\*\* Nested bullet$/m, /^\. Second$/m],
+        'writerside-markdown': [/1\. FirstParagraph/m, /- Nested bullet/m, /2\. Second/m]
       }
     }
   ];

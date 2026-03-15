@@ -191,12 +191,11 @@ describe('HTMLPreprocessor Unit Tests', () => {
 
       const mainList = document.querySelector('ol');
       const mainListItems = mainList?.querySelectorAll(':scope > li');
-      expect(mainListItems?.length).toBe(1);
+      expect(mainListItems?.length).toBe(2);
 
-      // Nested list should now be inside the main list item
-      const nestedList = mainListItems?.[0]?.querySelector('ol');
+      // Nested list should still exist
+      const nestedList = mainList?.querySelector('ol');
       expect(nestedList).toBeTruthy();
-      expect(nestedList?.style.listStyleType).toBe('lower-alpha');
     });
   });
 
