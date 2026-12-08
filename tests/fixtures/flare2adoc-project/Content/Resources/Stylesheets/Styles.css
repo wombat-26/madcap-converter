@@ -1,0 +1,11 @@
+img
+{
+	max-width: 100%;
+}
+
+/* inline icons */
+p img.IconInline
+{
+	width: auto;
+	height: 18px;
+}

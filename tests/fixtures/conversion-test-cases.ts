@@ -8,7 +8,7 @@ export interface ConversionTestCase {
   description: string;
   input: string;
   expectedOutput?: string;
-  format?: 'asciidoc' | 'writerside-markdown' | 'zendesk';
+  format?: 'asciidoc' | 'writerside-markdown';
   options?: any;
   shouldFail?: boolean;
   expectedError?: string;
@@ -437,18 +437,6 @@ export const formatTestCases = {
 | Item 1 | 100 |
 | Item 2 | 200 |`,
       format: 'writerside-markdown' as const
-    }
-  ],
-  zendesk: [
-    {
-      name: 'Zendesk HTML Output',
-      description: 'Clean HTML for Zendesk Help Center',
-      input: `<h1>Help Article</h1>
-<p>This is a help article for Zendesk.</p>
-<div class="mc-note">
-  <p>Important information for users.</p>
-</div>`,
-      format: 'zendesk' as const
     }
   ]
 };

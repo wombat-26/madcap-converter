@@ -1,0 +1,501 @@
+/**
+ * Public API of the Flare → AsciiDoc pipeline.
+ *
+ *   convertProject(projectDir, outDir, options)   whole project (topics, resources, variables, books)
+ *   convertTopicFile(file, options)               a single topic on disk (snippets/variables resolved
+ *                                                 when it lives inside a Flare project)
+ *   convertTopicHtml(html, options)               an uploaded topic without project context
+ */
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { basename, dirname, extname, join, relative, resolve } from 'path';
+import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
+import { anchorTexts, clearCache, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
+import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
+import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
+
+export { FlareAsciiDocConverter } from './converter';
+
+export interface GlossaryFileOptions {
+  /** 'separate' → glossary.adoc (own document), 'book-appendix' → appendices/glossary.adoc ([appendix] section). */
+  format?: 'separate' | 'book-appendix';
+  title?: string;
+}
+export { loadProject, findProjectRoot } from './project';
+
+export interface Flare2AdocOptions {
+  /** Condition tags to exclude, e.g. ["Status.XX Deprecated"]. */
+  excludeConditions?: string[];
+  /** Write variable values into the text instead of {attribute} references. */
+  inlineVariables?: boolean;
+  /** Name output files after the topic title (h1), e.g. "first-document.adoc" (default false). */
+  renameFiles?: boolean;
+  /** Keep dropdowns collapsible instead of turning their titles into headings (default false). */
+  collapsible?: boolean;
+  /** Create one master document per Flare TOC (default true). */
+  books?: boolean;
+  /** Copy referenced images/videos/files into the output (default true). */
+  copyResources?: boolean;
+  /** Additionally copy every image/media file below the content root, used or not (default false). */
+  copyAllMedia?: boolean;
+  /** Top-level folders below the content root to skip (default: Resources, plus Output etc. when there is no Content folder). */
+  skipFolders?: string[];
+  /** Also write a glossary document built from the project's .flglo files. */
+  glossaryFile?: GlossaryFileOptions;
+  onProgress?: (done: number, total: number, file: string) => void;
+}
+
+export interface TopicReport {
+  source: string;
+  output: string;
+  title: string;
+  warnings: string[];
+}
+
+export interface ProjectReport {
+  projectRoot: string;
+  outDir: string;
+  topics: TopicReport[];
+  skipped: string[];
+  books: string[];
+  /** Path of the written glossary document (glossaryFile option). */
+  glossary?: string;
+  /** Source path → output path (both relative, posix) for every renamed topic (renameFiles). */
+  renamed: Map<string, string>;
+  resourcesCopied: number;
+  missingResources: string[];
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------------------
+
+function topicIdFor(project: FlareProject, abs: string): string {
+  const rel = relPosix(project.contentRoot, abs).replace(/\.html?$/i, '');
+  return 'topic-' + slug(rel.startsWith('..') ? basename(rel) : rel);
+}
+
+
+function walkTopics(dir: string, skip: Set<string>, root: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name.startsWith('.')) continue;
+    const p = join(dir, name);
+    const st = statSync(p);
+    if (st.isDirectory()) {
+      if (dir === root && skip.has(name)) continue;
+      walkTopics(p, skip, root, out);
+    } else if (isTopicFile(p)) out.push(nfc(p));
+  }
+  return out.sort((a, b) => a.localeCompare(b));
+}
+
+const MEDIA_RX = /\.(png|jpe?g|gif|svgz?|webp|bmp|tiff?|ico|mp4|webm|ogg|ogv|mov|m4v|mp3|wav)$/i;
+
+/** All image/media files below `dir`; top-level folders in `skip` other than Resources are left out. */
+function walkMedia(dir: string, skip: Set<string>, root: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    if (name.startsWith('.')) continue;
+    const p = join(dir, name);
+    const st = statSync(p);
+    if (st.isDirectory()) {
+      if (dir === root && skip.has(name) && name !== 'Resources') continue;
+      walkMedia(p, skip, root, out);
+    } else if (MEDIA_RX.test(name)) out.push(p);
+  }
+  return out;
+}
+
+function variablesFile(vars: Map<string, string>): string {
+  const lines = ['// Flare variables (generated)', ''];
+  const seen = new Set<string>();
+  for (const [name, value] of [...vars.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const attr = attrNameFor(name);
+    if (seen.has(attr)) continue;
+    seen.add(attr);
+    lines.push(`:${attr}: ${value.replace(/\r?\n/g, ' ').trim()}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+// ---------------------------------------------------------------------------
+
+export function convertProject(input: string, outDir: string, options: Flare2AdocOptions = {}): ProjectReport {
+  clearCache();
+  const project = loadProject(input);
+  outDir = resolve(outDir);
+  const skip = new Set(
+    options.skipFolders ??
+      (project.contentRoot === project.root
+        ? ['Resources', 'Output', 'Project', 'Analyzer', 'FileSync', 'Temporary']
+        : ['Resources']),
+  );
+  const inDir = nfc(resolve(input));
+  const startDir = statSync(input).isDirectory() && inDir.startsWith(project.contentRoot) ? inDir : project.contentRoot;
+  const files = walkTopics(fsPath(startDir), skip, fsPath(project.contentRoot)).map((f) =>
+    nfc(f).replace(nfc(fsPath(project.contentRoot)), project.contentRoot),
+  );
+  const report: ProjectReport = {
+    projectRoot: project.root,
+    outDir,
+    topics: [],
+    skipped: [],
+    books: [],
+    renamed: new Map(),
+    resourcesCopied: 0,
+    missingResources: [],
+    warnings: [],
+  };
+  const loadOpts = { excludeConditions: options.excludeConditions, warn: (m: string) => report.warnings.push(m) };
+
+  // pass 1: titles and anchors (anchor ids must be unique when topics are combined into a book)
+  const titles = new Map<string, string>();
+  const anchorTextOf = new Map<string, Map<string, string>>();
+  const anchorsOf = new Map<string, string[]>();
+  const anchorCount = new Map<string, number>();
+  const active: string[] = [];
+  for (const f of files) {
+    let doc: LoadedDoc;
+    try {
+      doc = loadDoc(f, loadOpts);
+    } catch (e) {
+      report.warnings.push(`${f}: ${(e as Error).message}`);
+      continue;
+    }
+    if (doc.excluded) {
+      report.skipped.push(f);
+      continue;
+    }
+    active.push(f);
+    titles.set(f, doc.title || basename(f, extname(f)));
+    const texts = anchorTexts(doc);
+    anchorTextOf.set(f, texts);
+    const names = [...texts.keys()];
+    anchorsOf.set(f, names);
+    for (const n of names) anchorCount.set(n, (anchorCount.get(n) || 0) + 1);
+  }
+  const baseCount = new Map<string, number>();
+  for (const f of active) {
+    const b = slug(basename(f, extname(f)));
+    baseCount.set(b, (baseCount.get(b) || 0) + 1);
+  }
+  const brokenSeen = new Set<string>();
+  let current = '';
+  const anchorFor = (topic: string, name: string) => {
+    const known = anchorsOf.get(topic);
+    if (known && !known.includes(name)) {
+      const key = `${current}|${topic}#${name}`;
+      if (!brokenSeen.has(key)) {
+        brokenSeen.add(key);
+        report.warnings.push(
+          `${relPosix(project.root, current)}: link to anchor "${name}" that does not exist in ${relPosix(project.root, topic)} (broken in the Flare source)`,
+        );
+      }
+    }
+    if (!((anchorCount.get(name) || 0) > 1 && known?.includes(name))) return sanitizeId(name);
+    // the same anchor name exists in several topics: prefix with the (unique) file name
+    const short = slug(basename(topic, extname(topic)));
+    const prefix = (baseCount.get(short) || 0) > 1 ? topicIdFor(project, topic).replace(/^topic-/, '') : short;
+    return sanitizeId(`${prefix}-${name}`);
+  };
+
+  // output names: mirror the source, or (renameFiles) use the topic title
+  const outRelOf = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const f of active) {
+    const srcRel = relPosix(project.contentRoot, f);
+    let outRel = srcRel.replace(/\.html?$/i, '.adoc');
+    if (options.renameFiles) {
+      const base = slug(titles.get(f) || '') || slug(basename(f, extname(f))) || 'topic';
+      const dir = srcRel.includes('/') ? srcRel.slice(0, srcRel.lastIndexOf('/') + 1) : '';
+      let name = `${dir}${base}.adoc`;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${dir}${base}-${n}.adoc`;
+      outRel = name;
+      report.renamed.set(srcRel, outRel);
+    }
+    taken.add(outRel.toLowerCase());
+    outRelOf.set(f, outRel);
+  }
+
+  // pass 2: convert
+  const glossary = loadGlossary(project.root);
+  const imageClassSizes = loadImageClassSizes(project.contentRoot);
+  const resources = new Set<string>();
+  let usesVars = false;
+  const envFor = (f: string): ConvertEnv => ({
+    docPath: f,
+    contentRoot: project.contentRoot,
+    outDocRel: outRelOf.get(f) ?? relPosix(project.contentRoot, f).replace(/\.html?$/i, '.adoc'),
+    outRelFor: options.renameFiles ? (p) => outRelOf.get(p) : undefined,
+    variables: project.variables,
+    inlineVariables: options.inlineVariables,
+    topicIdFor: (p) => topicIdFor(project, p),
+    anchorFor,
+    titleFor: (p) => titles.get(p),
+    xrefTextFor: (p, a) => (a ? anchorTextOf.get(p)?.get(a) || undefined : titles.get(p)),
+    fallbackTitle: titles.get(f),
+    imageClassSizes,
+    collapsible: options.collapsible,
+    glossary,
+    excludeConditions: options.excludeConditions,
+  });
+  active.forEach((f, idx) => {
+    options.onProgress?.(idx, active.length, f);
+    current = f;
+    const doc = loadDoc(f, loadOpts);
+    const outRel = outRelOf.get(f)!;
+    const res = new FlareAsciiDocConverter(envFor(f)).convert(doc.body);
+    if (res.usedVariables.size) usesVars = true;
+    res.resources.forEach((r) => resources.add(r));
+    const outFile = join(outDir, outRel);
+    mkdirSync(dirname(outFile), { recursive: true });
+    writeFileSync(outFile, res.adoc, 'utf8');
+    report.topics.push({ source: f, output: outFile, title: res.title, warnings: res.warnings });
+  });
+
+  if (usesVars || (options.books !== false && project.variables.size)) {
+    writeFileSync(join(outDir, '_variables.adoc'), variablesFile(project.variables), 'utf8');
+  }
+
+  if (options.copyResources !== false) {
+    for (const r of resources) {
+      const rel = relative(project.contentRoot, r);
+      if (rel.startsWith('..')) {
+        report.missingResources.push(r + ' (outside Content folder)');
+        continue;
+      }
+      const real = fsPath(r);
+      if (!existsSync(real)) {
+        report.missingResources.push(r);
+        continue;
+      }
+      const dest = join(outDir, nfc(rel));
+      mkdirSync(dirname(dest), { recursive: true });
+      copyFileSync(real, dest);
+      report.resourcesCopied++;
+    }
+  }
+
+  if (options.copyResources !== false && options.copyAllMedia) {
+    const copied = new Set([...resources].map((r) => nfc(relative(project.contentRoot, r))));
+    for (const file of walkMedia(fsPath(project.contentRoot), skip, fsPath(project.contentRoot))) {
+      const rel = nfc(relative(fsPath(project.contentRoot), file));
+      if (copied.has(rel)) continue;
+      const dest = join(outDir, rel);
+      mkdirSync(dirname(dest), { recursive: true });
+      copyFileSync(file, dest);
+      report.resourcesCopied++;
+    }
+  }
+
+  if (options.glossaryFile) {
+    const rel = options.glossaryFile.format === 'book-appendix' ? 'appendices/glossary.adoc' : 'glossary.adoc';
+    const adoc = renderGlossaryDocument(project, join(project.contentRoot, rel), rel, options.glossaryFile, options.excludeConditions);
+    if (adoc) {
+      const file = join(outDir, rel);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, adoc, 'utf8');
+      report.glossary = file;
+    }
+  }
+
+  if (options.books !== false) {
+    for (const toc of project.tocs) {
+      const book = buildBook(toc, project, titles, outDir, usesVars, (f, inBook) => {
+        current = f;
+        const env: ConvertEnv = {
+          ...envFor(f),
+          book: true,
+          inBook,
+        };
+        return new FlareAsciiDocConverter(env).convert(loadDoc(f, loadOpts).body).adoc;
+      });
+      if (book) report.books.push(book);
+    }
+  }
+  return report;
+}
+
+/**
+ * One combined document per Flare TOC. Topics are converted again in book mode
+ * (paths relative to the output root, internal cross references) and placed with
+ * the level offset that matches their TOC depth.
+ */
+function buildBook(
+  tocFile: string,
+  project: FlareProject,
+  titles: Map<string, string>,
+  outDir: string,
+  usesVars: boolean,
+  convertForBook: (file: string, inBook: (p: string) => boolean) => string,
+): string | null {
+  const name = basename(tocFile, extname(tocFile));
+  const resolveTitle = (t: string | undefined) =>
+    (t || '').replace(/\[%=([\w.]+)%\]/g, (_, v) => project.variables.get(v) ?? '').trim();
+
+  // 1. flatten the TOC
+  type Item = { kind: 'topic'; file: string; depth: number } | { kind: 'heading'; title: string; depth: number };
+  const items: Item[] = [];
+  const members = new Set<string>();
+  const seenTocs = new Set<string>([tocFile]);
+  const walk = (entries: TocEntry[], depth: number) => {
+    for (const e of entries) {
+      const link = e.link;
+      if (link && extname(link).toLowerCase() === '.fltoc' && existsSync(link) && !seenTocs.has(link)) {
+        seenTocs.add(link);
+        walk(parseToc(link, project), depth);
+        walk(e.children, depth + 1);
+      } else if (link && isTopicFile(link) && titles.has(link) && !members.has(link)) {
+        members.add(link);
+        items.push({ kind: 'topic', file: link, depth });
+        walk(e.children, depth + 1);
+      } else {
+        const title = /System\.LinkedTitle/.test(e.title || '') ? '' : resolveTitle(e.title);
+        if (title && e.children.length) {
+          items.push({ kind: 'heading', title, depth });
+          walk(e.children, depth + 1);
+        } else walk(e.children, depth);
+      }
+    }
+  };
+  walk(parseToc(tocFile, project), 1);
+  if (!members.size) return null;
+
+  // 2. write the book
+  const lines: string[] = [`= ${name}`, ...STANDARD_HEADER, ':doctype: book', ':toc: left', ':toclevels: 3', ':experimental:'];
+  if (usesVars) lines.push('include::_variables.adoc[]');
+  lines.push('');
+  const inBook = (p: string) => members.has(p);
+  for (const it of items) {
+    if (it.kind === 'heading') {
+      lines.push(':leveloffset: 0', '', `${'='.repeat(Math.min(it.depth + 1, 6))} ${it.title}`, '');
+      continue;
+    }
+    lines.push(`:leveloffset: ${it.depth}`, '', convertForBook(it.file, inBook).trimEnd(), '');
+  }
+  lines.push(':leveloffset: 0', '');
+  const file = join(outDir, `book-${slug(name)}.adoc`);
+  writeFileSync(file, lines.join('\n'), 'utf8');
+  return file;
+}
+
+// ---------------------------------------------------------------------------
+
+export interface SingleResult {
+  adoc: string;
+  title: string;
+  warnings: string[];
+  resources: string[];
+  /** Variables file content, when the topic uses variables (and they are not inlined). */
+  variablesAdoc?: string;
+}
+
+/** Convert one topic file. Snippets and variables are resolved if it lives in a Flare project. */
+export function convertTopicFile(file: string, options: Flare2AdocOptions = {}): SingleResult {
+  const abs = resolve(file);
+  const project = loadProject(abs);
+  const warnings: string[] = [];
+  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, warn: (m) => warnings.push(m) });
+  return convertLoaded(doc, project, options, warnings, true);
+}
+
+/** Convert topic HTML without a project on disk (e.g. an upload). */
+export function convertTopicHtml(
+  html: string,
+  options: Flare2AdocOptions & { fileName?: string; variables?: Map<string, string> } = {},
+): SingleResult {
+  const fake = resolve('/flare-upload', options.fileName || 'topic.htm');
+  const warnings: string[] = [];
+  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, warn: (m) => warnings.push(m) });
+  const project: FlareProject = {
+    root: dirname(fake),
+    contentRoot: dirname(fake),
+    variables: options.variables ?? new Map(),
+    tocs: [],
+    language: 'en-us',
+  };
+  return convertLoaded(doc, project, options, warnings, false);
+}
+
+function convertLoaded(
+  doc: LoadedDoc,
+  project: FlareProject,
+  options: Flare2AdocOptions,
+  warnings: string[],
+  inProject: boolean,
+): SingleResult {
+  const cache = new Map<string, { title: string | null; anchors: Map<string, string> } | null>();
+  const info = (p: string) => {
+    if (p === doc.path) return { title: doc.title, anchors: anchorTexts(doc) };
+    if (!inProject) return null;
+    if (!cache.has(p)) {
+      try {
+        const d = loadDoc(p, { excludeConditions: options.excludeConditions });
+        cache.set(p, { title: d.title, anchors: anchorTexts(d) });
+      } catch {
+        cache.set(p, null);
+      }
+    }
+    return cache.get(p) ?? null;
+  };
+  const glossary: GlossaryEntry[] = inProject ? loadGlossary(project.root) : [];
+  // Standalone output: paths relative to the topic itself.
+  const env: ConvertEnv = {
+    docPath: doc.path,
+    contentRoot: dirname(doc.path),
+    outDocRel: basename(doc.path).replace(/\.html?$/i, '.adoc'),
+    variables: project.variables,
+    inlineVariables: options.inlineVariables ?? !inProject,
+    topicIdFor: (p) => 'topic-' + slug(basename(p, extname(p))),
+    anchorFor: (_t, n) => sanitizeId(n),
+    titleFor: (p) => info(p)?.title ?? undefined,
+    xrefTextFor: (p, a) => {
+      const i = info(p);
+      return (a ? i?.anchors.get(a) : i?.title) || undefined;
+    },
+    fallbackTitle: doc.title ?? undefined,
+    imageClassSizes: inProject ? loadImageClassSizes(project.contentRoot) : undefined,
+    collapsible: options.collapsible,
+    glossary,
+    excludeConditions: options.excludeConditions,
+  };
+  const res = new FlareAsciiDocConverter(env).convert(doc.body);
+  return {
+    adoc: res.adoc,
+    title: res.title,
+    warnings: [...warnings, ...res.warnings],
+    resources: [...res.resources].map((r) => toPosix(relative(dirname(doc.path), r))),
+    variablesAdoc: res.usedVariables.size ? variablesFile(project.variables) : undefined,
+  };
+}
+
+/**
+ * A glossary document from the project's .flglo files, rendered like a
+ * MadCap:glossaryProxy (alphabetical, letter headings, definitions converted).
+ * `docPath`/`outDocRel`: where the document is placed, for relative links.
+ */
+export function renderGlossaryDocument(
+  project: FlareProject,
+  docPath: string,
+  outDocRel: string,
+  glossary: GlossaryFileOptions = {},
+  excludeConditions?: string[],
+): string | null {
+  const entries = loadGlossary(project.root);
+  if (!entries.length) return null;
+  const html = '<html><body><MadCap:glossaryProxy style="mc-glossary-headings: true;" /></body></html>';
+  const doc = loadHtml(html, docPath, { excludeConditions });
+  const title = glossary.title || 'Glossary';
+  const res = new FlareAsciiDocConverter({
+    docPath,
+    contentRoot: project.contentRoot,
+    outDocRel,
+    variables: project.variables,
+    inlineVariables: true,
+    topicIdFor: (p) => topicIdFor(project, p),
+    anchorFor: (_t, n) => sanitizeId(n),
+    fallbackTitle: title,
+    glossary: entries,
+    excludeConditions,
+  }).convert(doc.body);
+  if (!res.adoc.includes('::')) return null;
+  // as a book appendix the glossary is a level-1 section of the including book
+  return glossary.format === 'book-appendix' ? res.adoc.replace(/^= (.*)$/m, '[appendix]\n== $1') : res.adoc;
+}

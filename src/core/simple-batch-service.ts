@@ -195,8 +195,6 @@ export class SimpleBatchService {
         return 'adoc';
       case 'writerside-markdown':
         return 'md';
-      case 'zendesk':
-        return 'html';
       default:
         return 'txt';
     }
@@ -341,7 +339,7 @@ export class SimpleBatchService {
 
   async createTOCBasedPlan(
     tocStructures: TocStructure[], 
-    format: 'asciidoc' | 'writerside-markdown' | 'zendesk'
+    format: 'asciidoc' | 'writerside-markdown'
   ): Promise<TOCBasedConversionPlan> {
     return await this.tocService.createTOCBasedPlan(tocStructures, format);
   }
@@ -352,7 +350,7 @@ export class SimpleBatchService {
     tocStructures: TocStructure[],
     options: BatchConversionOptions = {}
   ): Promise<BatchConversionResult> {
-    const format = (options.format || 'asciidoc') as 'asciidoc' | 'writerside-markdown' | 'zendesk';
+    const format = (options.format || 'asciidoc') as 'asciidoc' | 'writerside-markdown';
     const plan = await this.createTOCBasedPlan(tocStructures, format);
     
     const result: BatchConversionResult = {

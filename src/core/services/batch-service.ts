@@ -1,9 +1,8 @@
 import { readdir, stat, copyFile, mkdir, readFile, writeFile, open } from 'fs/promises';
 import { join, relative, extname, dirname, basename, sep, resolve } from 'path';
 import { DocumentService } from './document-service';
-import { ConversionOptions, ConversionResult, ZendeskConversionOptions } from '../types/index';
+import { ConversionOptions, ConversionResult } from '../types/index';
 import { JSDOM } from 'jsdom';
-import { ZendeskConverter } from '../converters/zendesk-converter';
 import { MadCapConverter } from '../converters/madcap-converter';
 import { TOCDiscoveryService } from './toc-discovery';
 import { TocService, TOCBasedConversionPlan } from '../toc-service';
@@ -340,7 +339,6 @@ export class BatchService {
     switch (format) {
       case 'asciidoc': return 'adoc';
       case 'writerside-markdown': return 'md';
-      case 'zendesk': return 'html';
       default: return 'txt';
     }
   }
@@ -485,6 +483,59 @@ export class BatchService {
     return files.filter(file => convertibleExtensions.some(ext => file.toLowerCase().endsWith(ext)));
   }
 
+  private async convertFolderWithFlare2Adoc(
+    inputDir: string,
+    outputDir: string,
+    options: BatchConversionOptions,
+  ): Promise<BatchConversionResult> {
+    const { convertProject } = await import('../../flare2adoc/index');
+    const progress = (p: Partial<ConversionProgress>) =>
+      options.onProgress?.({ currentFile: '', currentFileIndex: 0, totalFiles: 0, percentage: 0, status: 'converting', ...p });
+    progress({ status: 'discovering', message: 'Analysing Flare project' });
+    const rep = convertProject(inputDir, outputDir, {
+      excludeConditions: options.excludeConditions,
+      inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
+      copyResources: options.copyImages !== false,
+      // the web UI's "copy images" copies the complete image folders, used or not
+      copyAllMedia: options.copyImages !== false,
+      renameFiles: options.renameFiles,
+      // glossary.adoc / appendices/glossary.adoc from the project's .flglo files
+      glossaryFile:
+        options.asciidocOptions?.glossaryOptions?.includeGlossary || (options as any).glossaryOptions?.includeGlossary
+          ? {
+              format: (options.asciidocOptions?.glossaryOptions ?? (options as any).glossaryOptions)?.glossaryFormat,
+              title: (options.asciidocOptions?.glossaryOptions ?? (options as any).glossaryOptions)?.glossaryTitle,
+            }
+          : undefined,
+      onProgress: (done, total, file) =>
+        progress({
+          currentFile: file.split(/[\\/]/).pop() || file,
+          currentFileIndex: done,
+          totalFiles: total,
+          processedFiles: done,
+          percentage: total ? Math.round((done / total) * 100) : 0,
+        }),
+    });
+    const result: BatchConversionResult = {
+      totalFiles: rep.topics.length + rep.skipped.length,
+      convertedFiles: rep.topics.length,
+      skippedFiles: rep.skipped.length,
+      errors: [],
+      skippedFilesList: rep.skipped.map((file) => ({ file, reason: 'excluded by condition' })),
+      results: rep.topics.map((t) => ({
+        inputPath: t.source,
+        outputPath: t.output,
+        result: { content: '', metadata: { title: t.title, wordCount: 0, warnings: t.warnings, format: 'asciidoc' } },
+      })),
+      tocStructure: rep.books.length
+        ? { totalTOCs: rep.books.length, discoveredFiles: rep.topics.length, masterDocumentPath: rep.books[0] }
+        : undefined,
+      filenameMapping: options.renameFiles ? rep.renamed : undefined,
+    };
+    progress({ status: 'completed', percentage: 100, totalFiles: rep.topics.length, processedFiles: rep.topics.length, currentFileIndex: rep.topics.length });
+    return result;
+  }
+
   async convertFolder(
     inputDir: string,
     outputDir: string,
@@ -498,6 +549,11 @@ export class BatchService {
     
     // Set default options for better user experience
     this.setDefaultOptions(options);
+
+    // MadCap Flare → AsciiDoc: dedicated project pipeline (src/flare2adoc)
+    if (options.format === 'asciidoc' && !(options as any).legacyAsciidoc) {
+      return this.convertFolderWithFlare2Adoc(inputDir, outputDir, options);
+    }
     // TODO: Restore WritersideBatchService for Writerside project generation
     /*
     if (options.format === 'writerside-markdown' && options.writersideOptions?.createProject) {
@@ -769,9 +825,6 @@ export class BatchService {
       case 'asciidoc':
         extension = '.adoc';
         break;
-      case 'zendesk':
-        extension = '.html';
-        break;
       case 'markdown':
       case 'madcap-markdown':
       case 'writerside-markdown':
@@ -782,8 +835,8 @@ export class BatchService {
     
     let outputFileName: string;
     
-    // Use H1 text as filename when renameFiles is enabled OR for Zendesk format
-    if ((renameFiles || format === 'zendesk') && inputPath) {
+    // Use H1 text as filename when renameFiles is enabled
+    if (renameFiles && inputPath) {
       const h1Text = await this.extractH1Text(inputPath);
       if (h1Text) {
         // Convert H1 text to filename: create clean, URL-friendly name
@@ -849,16 +902,6 @@ export class BatchService {
             if (updatedUrl !== url) {
               hasChanges = true;
               return `${linkType}:${updatedUrl}[${text}]`;
-            }
-            return match;
-          });
-        } else if (format === 'zendesk') {
-          // Update HTML links: <a href="path">text</a>
-          updatedContent = content.replace(/<a\s+([^>]*\s+)?href="([^"]*)"([^>]*)>([^<]*)<\/a>/gi, (match, before, url, after, text) => {
-            const updatedUrl = this.updateLinkUrl(url, result.filenameMapping!, outputPath, outputDir);
-            if (updatedUrl !== url) {
-              hasChanges = true;
-              return `<a ${before || ''}href="${updatedUrl}"${after || ''}>${text}</a>`;
             }
             return match;
           });
@@ -1452,23 +1495,6 @@ export class BatchService {
     return files;
   }
 
-  private async writeStylesheet(stylesheet: string, outputDir: string, cssOutputPath?: string): Promise<void> {
-    try {
-      // Determine the CSS file path
-      const cssFilePath = cssOutputPath ? join(outputDir, cssOutputPath) : join(outputDir, 'zendesk-styles.css');
-      
-      // Ensure the directory exists
-      await this.ensureDirectoryExists(dirname(cssFilePath));
-      
-      // Write the stylesheet to the file
-      await writeFile(cssFilePath, stylesheet, 'utf8');
-      
-      // External stylesheet generated: ${cssFilePath}
-    } catch (error) {
-      // Failed to write external stylesheet: ${error}
-    }
-  }
-
   private getDefaultVariablesPath(outputPath: string, format?: 'adoc' | 'writerside'): string {
     const dir = dirname(outputPath);
     
@@ -1510,7 +1536,7 @@ export class BatchService {
       // Create TOC-based conversion plan
       const conversionPlan = await this.tocService.createTOCBasedPlan(
         tocDiscovery.tocStructures.map(ts => ts.structure),
-        options.format as 'asciidoc' | 'writerside-markdown' | 'zendesk' || 'asciidoc'
+        options.format as 'asciidoc' | 'writerside-markdown' || 'asciidoc'
       );
       
       // Creating ${conversionPlan.folderStructure.length} directories based on TOC hierarchy
@@ -1549,7 +1575,7 @@ export class BatchService {
         const masterDocPath = await this.generateMasterDocumentFromActualFiles(
           outputDir,
           result,
-          options.format as 'asciidoc' | 'writerside-markdown' | 'zendesk' || 'asciidoc',
+          options.format as 'asciidoc' | 'writerside-markdown' || 'asciidoc',
           options
         );
         if (result.tocStructure) {
@@ -1610,7 +1636,6 @@ export class BatchService {
     result: BatchConversionResult
   ): Promise<void> {
     const fileMapping = conversionPlan.fileMapping;
-    let stylesheetWritten = false;
     let variablesFileWritten = false;
     let imageDirectoriesCopied = false;
     
@@ -1730,9 +1755,7 @@ export class BatchService {
         // Check if file should be skipped due to MadCap conditions
         const content = await readFile(actualInputPath, 'utf8');
         if (this.containsMadCapContent(content)) {
-          const shouldSkip = options.format === 'zendesk' 
-            ? ZendeskConverter.shouldSkipFile(content, options as ConversionOptions)
-            : MadCapConverter.shouldSkipFile(content, options as ConversionOptions);
+          const shouldSkip = MadCapConverter.shouldSkipFile(content, options as ConversionOptions);
             
           if (shouldSkip) {
             const reason = `MadCap conditions indicate content should be skipped`;
@@ -1785,7 +1808,6 @@ export class BatchService {
             skipFileGeneration: false // FIXED: Allow variables to be injected into individual files
           } : undefined,
           asciidocOptions: options.asciidocOptions, // FIX: Pass glossary options to individual conversions
-          zendeskOptions: options.zendeskOptions
         };
 
         // LOG: Verify options are being passed correctly (TOC-based conversion)
@@ -1836,12 +1858,6 @@ export class BatchService {
           if (heartbeatTimer) {
             clearInterval(heartbeatTimer);
           }
-        }
-
-        // Handle external stylesheet generation (write only once per batch)
-        if (conversionResult.stylesheet && options.format === 'zendesk' && options.zendeskOptions?.generateStylesheet && !stylesheetWritten) {
-          await this.writeStylesheet(conversionResult.stylesheet, outputDir, options.zendeskOptions.cssOutputPath);
-          stylesheetWritten = true;
         }
 
         // Collect variables from this file if extraction is enabled
@@ -2044,10 +2060,10 @@ export class BatchService {
     inputDir: string,
     outputDir: string,
     tocStructures: Array<{ path: string; structure: import('../toc-service').TocStructure }>,
-    format: 'asciidoc' | 'writerside-markdown' | 'zendesk',
+    format: 'asciidoc' | 'writerside-markdown',
     options: BatchConversionOptions
   ): Promise<string> {
-    const extension = (format === 'asciidoc') ? '.adoc' : format === 'zendesk' ? '.html' : '.md';
+    const extension = (format === 'asciidoc') ? '.adoc' : '.md';
     const masterPath = join(outputDir, `master${extension}`);
     
     if (format === 'asciidoc' && options.asciidocOptions?.generateAsBook && tocStructures.length > 0) {
@@ -2070,10 +2086,10 @@ export class BatchService {
   private async generateMasterDocumentFromActualFiles(
     outputDir: string,
     result: BatchConversionResult,
-    format: 'asciidoc' | 'writerside-markdown' | 'zendesk',
+    format: 'asciidoc' | 'writerside-markdown',
     options: BatchConversionOptions
   ): Promise<string> {
-    const extension = (format === 'asciidoc') ? '.adoc' : format === 'zendesk' ? '.html' : '.md';
+    const extension = (format === 'asciidoc') ? '.adoc' : '.md';
     const masterPath = join(outputDir, `master${extension}`);
     
     if (format === 'asciidoc') {
@@ -2165,7 +2181,7 @@ export class BatchService {
   private async generateSimpleFileListMaster(
     outputDir: string,
     result: BatchConversionResult,
-    format: 'writerside-markdown' | 'zendesk'
+    format: 'writerside-markdown'
   ): Promise<string> {
     const title = format === 'writerside-markdown' ? '# Documentation' : '<h1>Documentation</h1>';
     let content = `${title}\n\n`;
@@ -2279,9 +2295,9 @@ export class BatchService {
   private async generateSimpleMasterDocument(
     outputDir: string,
     tocStructures: import('../toc-service').TocStructure[],
-    format: 'asciidoc' | 'writerside-markdown' | 'zendesk'
+    format: 'asciidoc' | 'writerside-markdown'
   ): Promise<string> {
-    const extension = (format === 'asciidoc') ? '.adoc' : format === 'zendesk' ? '.html' : '.md';
+    const extension = (format === 'asciidoc') ? '.adoc' : '.md';
     
     // Find all actually converted files
     const convertedFiles = await this.findConvertedFiles(outputDir, extension);
@@ -2876,7 +2892,6 @@ export class BatchService {
     }
 
     // Track if stylesheet has been written for this batch
-    let stylesheetWritten = false;
     let variablesFileWritten = false;
     let imageDirectoriesCopied = false;
     
@@ -2967,9 +2982,7 @@ export class BatchService {
           const content = await readFile(inputPath, 'utf8');
           if (this.containsMadCapContent(content)) {
             // Use appropriate converter's skip check based on format
-            const shouldSkip = options.format === 'zendesk' 
-              ? ZendeskConverter.shouldSkipFile(content, options as ConversionOptions)
-              : MadCapConverter.shouldSkipFile(content, options as ConversionOptions);
+            const shouldSkip = MadCapConverter.shouldSkipFile(content, options as ConversionOptions);
               
             if (shouldSkip) {
               const reason = `MadCap conditions indicate content should be skipped`;
@@ -3033,7 +3046,6 @@ export class BatchService {
             skipFileGeneration: false // FIXED: Allow variables to be injected into individual files
           } : undefined,
           asciidocOptions: options.asciidocOptions, // FIX: Pass glossary options to individual conversions
-          zendeskOptions: options.zendeskOptions
         };
 
         // LOG: Verify options are being passed correctly (Regular conversion)
@@ -3084,12 +3096,6 @@ export class BatchService {
           if (heartbeatTimer) {
             clearInterval(heartbeatTimer);
           }
-        }
-
-        // Handle external stylesheet generation for batch conversions (write only once per batch)
-        if (conversionResult.stylesheet && options.format === 'zendesk' && options.zendeskOptions?.generateStylesheet && !stylesheetWritten) {
-          await this.writeStylesheet(conversionResult.stylesheet, outputDir, options.zendeskOptions.cssOutputPath);
-          stylesheetWritten = true;
         }
 
         // Collect variables from this file if extraction is enabled
@@ -3628,11 +3634,11 @@ export class BatchService {
       // Copy all image directories once per batch
       console.log(`🔍 Image copy check: format=${options.format}, imageDirectoriesCopied=${imageDirectoriesCopied}, copyImages=${options.copyImages}`);
       console.log(`🔍 Image copy condition breakdown:`);
-      console.log(`  - Format check: ${(options.format === 'zendesk' || options.format === 'asciidoc' || options.format === 'writerside-markdown')}`);
+      console.log(`  - Format check: ${(options.format === 'asciidoc' || options.format === 'writerside-markdown')}`);
       console.log(`  - Not copied yet: ${!imageDirectoriesCopied}`);
       console.log(`  - Copy enabled: ${(options.copyImages === undefined || options.copyImages === true)}`);
       
-      const shouldCopyImages = (options.format === 'zendesk' || options.format === 'asciidoc' || options.format === 'writerside-markdown') && 
+      const shouldCopyImages = (options.format === 'asciidoc' || options.format === 'writerside-markdown') && 
                               !imageDirectoriesCopied && 
                               (options.copyImages === undefined || options.copyImages === true);
       
@@ -3669,7 +3675,7 @@ export class BatchService {
       } else {
         console.log(`⏭️ Skipping image directory copying - reason: ${
           imageDirectoriesCopied ? 'already copied' : 
-          !(options.format === 'zendesk' || options.format === 'asciidoc' || options.format === 'writerside-markdown') ? 'unsupported format' :
+          !(options.format === 'asciidoc' || options.format === 'writerside-markdown') ? 'unsupported format' :
           !(options.copyImages === undefined || options.copyImages === true) ? 'copyImages disabled' : 'unknown'
         }`);
         return imageDirectoriesCopied; // Return current state since no copying was attempted

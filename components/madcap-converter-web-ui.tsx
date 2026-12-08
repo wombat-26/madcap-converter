@@ -69,7 +69,7 @@ interface Format {
 }
 
 interface ConversionOptions {
-  format: 'asciidoc' | 'writerside-markdown' | 'zendesk'
+  format: 'asciidoc' | 'writerside-markdown'
   preserveFormatting?: boolean
   extractImages?: boolean
   rewriteLinks?: boolean
@@ -87,22 +87,6 @@ interface ConversionOptions {
     includePatterns?: string[]
     excludePatterns?: string[]
     flvarFiles?: string[]
-  }
-  zendeskOptions?: {
-    sectionId?: string
-    locale?: string
-    permissionGroupId?: string
-    userSegmentId?: string
-    visibility?: 'public' | 'internal' | 'staff'
-    removeConditions?: boolean
-    conditionHandling?: 'exclude' | 'include' | 'convert'
-    preserveMadCapFeatures?: boolean
-    mappingFile?: string
-    apiCredentials?: {
-      subdomain?: string
-      email?: string
-      apiToken?: string
-    }
   }
   asciidocOptions?: {
     enableValidation?: boolean
@@ -129,7 +113,7 @@ export default function MadCapConverterWebUI() {
   const [batchFiles, setBatchFiles] = useState<File[]>([])
   const [inputText, setInputText] = useState('')
   const [folderUploadMode, setFolderUploadMode] = useState(true)
-  const [outputFormat, setOutputFormat] = useState<'asciidoc' | 'writerside-markdown' | 'zendesk'>('asciidoc')
+  const [outputFormat, setOutputFormat] = useState<'asciidoc' | 'writerside-markdown'>('asciidoc')
   const [formats, setFormats] = useState<Format[]>([])
   const [conversionState, setConversionState] = useState<ConversionState>({ isConverting: false })
   const [notifications, setNotifications] = useState<NotificationState[]>([])
@@ -145,10 +129,6 @@ export default function MadCapConverterWebUI() {
   const [variableFormat, setVariableFormat] = useState<'adoc' | 'writerside'>('adoc')
   const [autoDiscoverFLVAR, setAutoDiscoverFLVAR] = useState(true)
   
-  // Zendesk options
-  const [zendeskSectionId, setZendeskSectionId] = useState('')
-  const [zendeskLocale, setZendeskLocale] = useState('en-us')
-  const [removeConditions, setRemoveConditions] = useState(true)
   
   // AsciiDoc options
   const [enableValidation, setEnableValidation] = useState(true)
@@ -218,16 +198,6 @@ export default function MadCapConverterWebUI() {
       }
     }
 
-    if (outputFormat === 'zendesk') {
-      options.zendeskOptions = {
-        sectionId: zendeskSectionId || undefined,
-        locale: zendeskLocale,
-        removeConditions,
-        conditionHandling: removeConditions ? 'exclude' : 'convert',
-        preserveMadCapFeatures: true,
-      }
-    }
-
     if (outputFormat === 'asciidoc') {
       options.asciidocOptions = {
         enableValidation,
@@ -252,7 +222,6 @@ export default function MadCapConverterWebUI() {
   }, [
     outputFormat, preserveFormatting, extractImages, rewriteLinks,
     extractVariables, variableMode, variableFormat, autoDiscoverFLVAR,
-    zendeskSectionId, zendeskLocale, removeConditions,
     enableValidation, validationStrictness, includeGlossary, glossaryFormat,
     preserveStructure, renameFiles, copyImages, recursive
   ])
@@ -700,8 +669,6 @@ export default function MadCapConverterWebUI() {
         return 'adoc'
       case 'writerside-markdown':
         return 'md'
-      case 'zendesk':
-        return 'html'
       default:
         return 'txt'
     }
@@ -1263,42 +1230,6 @@ export default function MadCapConverterWebUI() {
                     )}
                   </AccordionContent>
                 </AccordionItem>
-
-                {outputFormat === 'zendesk' && (
-                  <AccordionItem value="zendesk">
-                    <AccordionTrigger className="text-sm">Zendesk Options</AccordionTrigger>
-                    <AccordionContent className="space-y-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="zendesk-section">Section ID</Label>
-                        <Input
-                          id="zendesk-section"
-                          value={zendeskSectionId}
-                          onChange={(e) => setZendeskSectionId(e.target.value)}
-                          placeholder="Optional section ID"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="zendesk-locale">Locale</Label>
-                        <Input
-                          id="zendesk-locale"
-                          value={zendeskLocale}
-                          onChange={(e) => setZendeskLocale(e.target.value)}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="remove-conditions" className="flex items-center gap-2">
-                          <Shield size={16} />
-                          Remove Conditional Content
-                        </Label>
-                        <Switch
-                          id="remove-conditions"
-                          checked={removeConditions}
-                          onCheckedChange={setRemoveConditions}
-                        />
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                )}
 
                 {outputFormat === 'asciidoc' && (
                   <AccordionItem value="asciidoc">
