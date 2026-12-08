@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    if (!format || !['asciidoc', 'writerside-markdown', 'zendesk'].includes(format)) {
+    if (!format || !['asciidoc', 'writerside-markdown'].includes(format)) {
       return NextResponse.json(
         { success: false, error: 'Invalid format specified' },
         { status: 400 }

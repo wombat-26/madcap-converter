@@ -99,7 +99,7 @@ export async function setupTestProject(
  */
 export function setupConversionTests(
   categories: Array<'tables' | 'lists' | 'madcap' | 'admonitions' | 'images' | 'errors' | 'performance' | 'math' | 'citations' | 'performanceOptimization'>,
-  format?: 'asciidoc' | 'writerside-markdown' | 'zendesk'
+  format?: 'asciidoc' | 'writerside-markdown'
 ) {
   const allTestCases = categories.flatMap(category => {
     const cases = getTestCases(category);
@@ -166,13 +166,6 @@ export const testDataSets = {
     description: 'Writerside Markdown-specific test set'
   },
   
-  zendesk: {
-    projects: ['simple'],
-    testCases: ['tables', 'madcap'],
-    format: 'zendesk' as const,
-    description: 'Zendesk HTML-specific test set'
-  },
-  
   /**
    * Specialized handlers test set
    */
@@ -214,8 +207,7 @@ export const fixtureStats = {
     ),
     byFormat: {
       asciidoc: Object.values(testCases).flat().filter(c => !c.format || c.format === 'asciidoc').length,
-      writerside: Object.values(testCases).flat().filter(c => c.format === 'writerside-markdown').length,
-      zendesk: Object.values(testCases).flat().filter(c => c.format === 'zendesk').length
+      writerside: Object.values(testCases).flat().filter(c => c.format === 'writerside-markdown').length
     }
   }
 };

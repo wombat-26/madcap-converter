@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir } from 'fs/promises';
 import { extname, dirname, basename, join } from 'path';
-import { HTMLConverter, WordConverter, MadCapConverter, ZendeskConverter, AsciiDocConverter } from './converters/index';
+import { HTMLConverter, WordConverter, MadCapConverter, AsciiDocConverter } from './converters/index';
 import WritersideMarkdownConverter from './converters/writerside-markdown-converter';
 import { ConversionOptions, ConversionResult, DocumentConverter } from './types/index';
 
@@ -15,7 +15,6 @@ export class SimpleDocumentService {
       ['doc', new WordConverter()],
       ['madcap', new MadCapConverter()],
       ['xml', new MadCapConverter()],
-      ['zendesk', new ZendeskConverter()],
       ['asciidoc', new AsciiDocConverter()],
       ['writerside-markdown', new WritersideMarkdownConverter()]
     ]);
@@ -62,15 +61,9 @@ export class SimpleDocumentService {
     } else {
       input = await readFile(inputPath, 'utf8');
       
-      // Check if HTML/HTM files contain MadCap content or if target is Zendesk
+      // Check if HTML/HTM files contain MadCap content
       if ((extension === 'html' || extension === 'htm') && typeof input === 'string') {
-        if (format === 'zendesk') {
-          // Use Zendesk converter for Zendesk format
-          converter = this.converters.get('zendesk')!;
-          if (this.containsMadCapContent(input)) {
-            inputType = 'madcap';
-          }
-        } else if (format === 'asciidoc') {
+        if (format === 'asciidoc') {
           // Use enhanced AsciiDoc converter for asciidoc format
           converter = this.converters.get('asciidoc')!;
           if (this.containsMadCapContent(input)) {
@@ -113,7 +106,6 @@ export class SimpleDocumentService {
       inputPath: inputPath,
       pathDepth: pathDepth || actualOptions.pathDepth,
       variableOptions: actualOptions.variableOptions,
-      zendeskOptions: actualOptions.zendeskOptions,
       asciidocOptions: actualOptions.asciidocOptions
     };
 
@@ -165,9 +157,7 @@ export class SimpleDocumentService {
     let converter = this.getConverterForInputType(options.inputType);
     
     // Override converter selection for specific formats
-    if (options.format === 'zendesk') {
-      converter = this.converters.get('zendesk')!;
-    } else if (options.format === 'writerside-markdown') {
+    if (options.format === 'writerside-markdown') {
       // Use WritersideMarkdownConverter for Writerside format
       converter = this.converters.get('writerside-markdown')!;
     } else if (options.format === 'asciidoc' && options.inputType === 'html') {
@@ -183,9 +173,7 @@ export class SimpleDocumentService {
     let converter = this.getConverterForInputType(options.inputType);
     
     // Override converter selection for specific formats
-    if (options.format === 'zendesk') {
-      converter = this.converters.get('zendesk')!;
-    } else if (options.format === 'writerside-markdown') {
+    if (options.format === 'writerside-markdown') {
       // Use WritersideMarkdownConverter for Writerside format
       converter = this.converters.get('writerside-markdown')!;
     } else if (options.format === 'asciidoc' && options.inputType === 'html') {

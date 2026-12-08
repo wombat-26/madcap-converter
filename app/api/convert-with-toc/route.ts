@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    if (!format || !['asciidoc', 'writerside-markdown', 'zendesk'].includes(format)) {
+    if (!format || !['asciidoc', 'writerside-markdown'].includes(format)) {
       return NextResponse.json(
         { success: false, error: 'Invalid format specified' },
         { status: 400 }
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
       inputDir,
       outputDir,
       {
-        format: format as 'asciidoc' | 'writerside-markdown' | 'zendesk',
+        format: format as 'asciidoc' | 'writerside-markdown',
         useTOCStructure: true,
         generateMasterDoc,
         asciidocOptions: {

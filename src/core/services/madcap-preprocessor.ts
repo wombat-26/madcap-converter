@@ -5,7 +5,7 @@ import { resolve, dirname, join, basename } from 'path';
 import { ConversionOptions } from '../types/index';
 
 /**
- * Shared MadCap preprocessing service used by both MadCapConverter and ZendeskConverter
+ * Shared MadCap preprocessing service used by the MadCap converters
  * to ensure consistent handling of MadCap Flare source code elements, variables, and styles.
  */
 export class MadCapPreprocessor {
@@ -767,7 +767,7 @@ export class MadCapPreprocessor {
       console.log(`🔍 [MadCapPreprocessor] Processing glossary term: "${term}"`);
       
       // For now, just replace with plain text and let individual converters handle the formatting
-      // Each converter (AsciiDoc, Writerside, Zendesk) will process the text node as needed
+      // Each converter (AsciiDoc, Writerside) will process the text node as needed
       // We add a special class to mark it as a glossary term for later processing
       const span = element.ownerDocument.createElement('span');
       span.className = 'madcap-glossary-term';
@@ -1826,7 +1826,7 @@ export class MadCapPreprocessor {
     
     // Convert common HTML formatting to clean structure
     // Skip this for formats that handle their own formatting
-    const skipFormats = ['zendesk', 'markdown', 'enhanced-markdown', 'madcap-markdown', 'pandoc-markdown', 'writerside-markdown'];
+    const skipFormats = ['markdown', 'enhanced-markdown', 'madcap-markdown', 'pandoc-markdown', 'writerside-markdown'];
     if (outputFormat && !skipFormats.includes(outputFormat)) {
       // Only apply for AsciiDoc and other formats that need it
       this.normalizeHtmlFormatting(document);

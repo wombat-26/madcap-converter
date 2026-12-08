@@ -29,7 +29,6 @@ import { FileUploadZone } from '@/components/FileUploadZone'
 import { ProgressTracker } from '@/components/ProgressTracker'
 import { AsciidocOptions } from '@/components/options/AsciidocOptions'
 import { MarkdownOptions } from '@/components/options/MarkdownOptions'
-import { ZendeskOptions } from '@/components/options/ZendeskOptions'
 import { VariableOptions } from '@/components/options/VariableOptions'
 import { GlossaryOptions } from '@/components/options/GlossaryOptions'
 import { useConversionStore } from '@/stores/useConversionStore'
@@ -54,7 +53,6 @@ export default function MadCapConverterWebUI() {
     updateOptions,
     updateAsciidocOptions,
     updateMarkdownOptions,
-    updateZendeskOptions,
     updateVariableOptions,
     updateGlossaryOptions,
     files,
@@ -154,8 +152,7 @@ export default function MadCapConverterWebUI() {
 
       // Server returns JSON with content; extract and create a blob
       const data = await response.json()
-      const mimeType = format === 'zendesk' ? 'text/html' : 'text/plain'
-      const blob = new Blob([data.content], { type: mimeType })
+      const blob = new Blob([data.content], { type: 'text/plain' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -422,8 +419,6 @@ export default function MadCapConverterWebUI() {
         return 'adoc'
       case 'writerside-markdown':
         return 'md'
-      case 'zendesk':
-        return 'html'
       default:
         return 'txt'
     }
@@ -555,12 +550,6 @@ export default function MadCapConverterWebUI() {
                     <div className="flex items-center gap-2">
                       <FileCode className="h-4 w-4" />
                       <span>Writerside Markdown</span>
-                    </div>
-                  </SelectItem>
-                  <SelectItem value="zendesk">
-                    <div className="flex items-center gap-2">
-                      <Globe className="h-4 w-4" />
-                      <span>Zendesk HTML</span>
                     </div>
                   </SelectItem>
                 </SelectContent>
@@ -775,7 +764,6 @@ export default function MadCapConverterWebUI() {
                   
                   {format === 'asciidoc' && <AsciidocOptions />}
                   {format === 'writerside-markdown' && <MarkdownOptions />}
-                  {format === 'zendesk' && <ZendeskOptions />}
                 </Accordion>
               </CardContent>
             </Card>

@@ -98,7 +98,7 @@ export class TocService {
    */
   async createTOCBasedPlan(
     tocStructures: TocStructure[], 
-    format: 'asciidoc' | 'writerside-markdown' | 'zendesk'
+    format: 'asciidoc' | 'writerside-markdown'
   ): Promise<TOCBasedConversionPlan> {
     const folderStructure: Array<{ path: string; type: 'folder' | 'file' }> = [];
     const conversionEntries: Array<{ inputPath: string; outputPath: string; tocEntry: TocEntry }> = [];
@@ -350,14 +350,12 @@ export class TocService {
   /**
    * Get file extension for format
    */
-  private getExtensionForFormat(format: 'asciidoc' | 'writerside-markdown' | 'zendesk'): string {
+  private getExtensionForFormat(format: 'asciidoc' | 'writerside-markdown'): string {
     switch (format) {
       case 'asciidoc':
         return '.adoc';
       case 'writerside-markdown':
         return '.md';
-      case 'zendesk':
-        return '.html';
       default:
         return '.adoc';
     }

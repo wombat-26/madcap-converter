@@ -175,8 +175,9 @@ describe('BatchService - Image Export', () => {
       copyImages: true
     });
 
-    // Verify the image was copied
-    const resourceImageExists = await stat(join(outputDir, 'Images', 'resource-image.png')).then(() => true).catch(() => false);
+    // Verify the image was copied. The folder structure is kept (Resources/Images), because the
+    // generated AsciiDoc refers to images by their original relative path.
+    const resourceImageExists = await stat(join(outputDir, 'Resources', 'Images', 'resource-image.png')).then(() => true).catch(() => false);
     expect(resourceImageExists).toBe(true);
   });
 

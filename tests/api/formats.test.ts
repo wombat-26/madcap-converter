@@ -53,7 +53,7 @@ describe('/api/formats', () => {
       const formatNames = data.formats.map((f: any) => f.name);
       expect(formatNames).toContain('asciidoc');
       expect(formatNames).toContain('writerside-markdown');
-      expect(formatNames).toContain('zendesk');
+      expect(formatNames).not.toContain('zendesk');
     });
 
     it('should include expected input types', async () => {

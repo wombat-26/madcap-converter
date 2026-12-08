@@ -29,7 +29,7 @@ export class LinkValidator {
   private outputFormat: string;
   private fileExtensionMap: Map<string, string> = new Map();
 
-  constructor(baseDir: string, outputFormat: 'markdown' | 'asciidoc' | 'enhanced-asciidoc' | 'optimized-asciidoc' | 'zendesk' | 'pandoc-asciidoc' | 'pandoc-markdown' | 'enhanced-markdown' | 'madcap-markdown' | 'writerside-markdown' = 'markdown') {
+  constructor(baseDir: string, outputFormat: 'markdown' | 'asciidoc' | 'enhanced-asciidoc' | 'optimized-asciidoc' | 'pandoc-asciidoc' | 'pandoc-markdown' | 'enhanced-markdown' | 'madcap-markdown' | 'writerside-markdown' = 'markdown') {
     this.baseDir = resolve(baseDir);
     this.outputFormat = outputFormat;
     
@@ -127,26 +127,6 @@ export class LinkValidator {
           links.push({
             url: match[1],
             text: 'include',
-            line: lineNum
-          });
-        }
-      } else if (this.outputFormat === 'zendesk') {
-        // HTML links: <a href="url">text</a>
-        const htmlLinks = line.matchAll(/<a\s+(?:[^>]*\s+)?href=["']([^"']+)["'][^>]*>([^<]*)<\/a>/g);
-        for (const match of htmlLinks) {
-          links.push({
-            url: match[1],
-            text: match[2],
-            line: lineNum
-          });
-        }
-        
-        // Images: <img src="url" alt="text">
-        const htmlImages = line.matchAll(/<img\s+(?:[^>]*\s+)?src=["']([^"']+)["'](?:[^>]*\s+alt=["']([^"']*)["'])?[^>]*>/g);
-        for (const match of htmlImages) {
-          links.push({
-            url: match[1],
-            text: match[2] || 'image',
             line: lineNum
           });
         }
@@ -341,9 +321,6 @@ export class LinkValidator {
       this.fileExtensionMap.set('.adoc', '.md');
     } else if (this.outputFormat === 'asciidoc' || this.outputFormat === 'enhanced-asciidoc' || this.outputFormat === 'optimized-asciidoc' || this.outputFormat === 'pandoc-asciidoc') {
       this.fileExtensionMap.set('.md', '.adoc');
-    } else if (this.outputFormat === 'zendesk') {
-      this.fileExtensionMap.set('.md', '.html');
-      this.fileExtensionMap.set('.adoc', '.html');
     }
   }
 
@@ -363,8 +340,6 @@ export class LinkValidator {
       case 'optimized-asciidoc':
       case 'pandoc-asciidoc':
         return '.adoc';
-      case 'zendesk':
-        return '.html';
       default:
         return '.md';
     }

@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-08
+
+### Added
+- **flare2adoc** (`src/flare2adoc/`): new MadCap Flare → AsciiDoc pipeline, used for every AsciiDoc conversion
+  (web UI, API, MCP) and as a CLI (`npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out>`).
+  - Malformed Flare lists (`<ol>`/`<p>` directly inside `<ol>`) are attached to the preceding step instead of
+    being duplicated (fixes e.g. `01-01 CreatActivity.htm`).
+  - Snippets with their own relative paths, variables as attributes (`_variables.adoc`, DateTime variables
+    evaluated), condition filtering, admonitions incl. label paragraphs, tables, code snippets, videos.
+  - `MadCap:xref` text regenerated from the target as Flare does; links to missing anchors are reported.
+  - Inline icon sizes taken from the project stylesheet (`img.IconInline`).
+  - Standalone topics with plain relative paths; one combined `book-*.adoc` per Flare TOC.
+  - Dropdown titles become real headings; `--collapsible` keeps collapsible blocks.
+  - `--rename` / `renameFiles`: output files named after the topic title, links updated.
+  - Glossary proxy and separate `glossary.adoc` / `appendices/glossary.adoc` rendered from `.flglo`.
+  - Every document header contains `:icons: font` and `:icon-set: apple`.
+  - `--validate` renders all results with Asciidoctor.
+- `tests/flare2adoc.test.ts` with a fixture project reproducing the problem structures.
+
+### Changed
+- `DocumentService` and `BatchService` route `format: 'asciidoc'` to flare2adoc
+  (`legacyAsciidoc: true` keeps the old converters reachable).
+- Projects uploaded without `Project/` or `.flprj` are recognised by their `Content/` folder.
+- Glossary files no longer get appended to every topic (`include::glossary.adoc[]` removed); definitions
+  containing HTML are no longer lost.
+- `list-processing-regression`: h2 maps to `==` (first level below the title), no skipped section levels.
+
+### Removed
+- **Zendesk HTML output**: converter, options component, API format, store options, validation and docs.
+- `components/madcap-converter-web-ui.backup.tsx` (unused copy of the old UI).
+
+
 ## [2024-12-18]
 ### Added
 - **MadCap Markdown Converter** - Custom DOM-based markdown converter for highest quality output
