@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**MadCap Converter** - A comprehensive Next.js web application that converts MadCap Flare source files to multiple formats including Markdown, AsciiDoc, and Zendesk-optimized HTML. Provides both modern web interface and MCP server capabilities for AI workflow integration.
+**MadCap Converter** - A comprehensive Next.js web application that converts MadCap Flare source files to AsciiDoc and Writerside Markdown. Provides both modern web interface and MCP server capabilities for AI workflow integration.
 
 ## Key Commands
 
@@ -64,10 +64,15 @@ Input → MadCapPreprocessor → Format-Specific Converter → Post-Processing �
 - CommonMark 0.31.2 compliant output
 - Optimized for JetBrains Writerside
 
-**ZendeskConverter** (`src/core/converters/zendesk-converter.ts`)
-- Generates Help Center optimized HTML
-- Converts dropdowns to collapsible details
-- Applies inline CSS styling
+**flare2adoc** (`src/flare2adoc/`) – the AsciiDoc pipeline
+- Used for every `format: 'asciidoc'` conversion (DocumentService and BatchService route to it;
+  pass `legacyAsciidoc: true` to reach the old converters)
+- `preprocess.ts`: conditions, absolute URLs, snippet resolution; `converter.ts`: DOM → AsciiDoc
+  (malformed Flare lists, admonition labels, dropdowns → headings or `--collapsible`, tables, code,
+  image sizes from the project CSS); `index.ts`: project batch, resources, `_variables.adoc`,
+  one `book-*.adoc` per TOC
+- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--exclude Set.Tag] [--collapsible] [--validate]`
+- Tests: `tests/flare2adoc.test.ts` (fixture project in `tests/fixtures/flare2adoc-project`)
 
 ### Progress Tracking System
 

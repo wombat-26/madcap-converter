@@ -41,7 +41,6 @@ export class MCPServer {
             rewriteLinks: args.rewriteLinks,
             variableOptions: args.variableOptions,
             asciidocOptions: args.asciidocOptions,
-            zendeskOptions: args.zendeskOptions,
             validateLinks: args.validateLinks,
           }
         );
@@ -64,7 +63,6 @@ export class MCPServer {
             generateMasterDoc: args.generateMasterDoc,
             variableOptions: args.variableOptions,
             asciidocOptions: args.asciidocOptions,
-            zendeskOptions: args.zendeskOptions,
           } as any
         );
         return { isError: false, content: `Converted ${res.convertedFiles} files`, result: res };

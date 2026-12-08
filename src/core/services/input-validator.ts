@@ -1,6 +1,6 @@
 import { promises as fs } from 'fs';
 import { resolve, isAbsolute, extname, basename } from 'path';
-import { ConversionOptions, BatchConversionOptions, VariableExtractionOptions, AsciidocOptions, ZendeskOptions } from '../types/index';
+import { ConversionOptions, BatchConversionOptions, VariableExtractionOptions, AsciidocOptions } from '../types/index';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -13,7 +13,7 @@ export class InputValidator {
   private static readonly MAX_PATH_LENGTH = 4096;
   private static readonly MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
   private static readonly SUPPORTED_INPUT_FORMATS = ['.htm', '.html', '.docx', '.doc', '.flsnp', '.flglo', '.fltoc', '.xml', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.webp', '.bmp'];
-  private static readonly OUTPUT_FORMATS = ['markdown', 'asciidoc', 'enhanced-asciidoc', 'optimized-asciidoc', 'zendesk', 'pandoc-asciidoc', 'pandoc-markdown', 'enhanced-markdown', 'madcap-markdown', 'writerside-markdown'];
+  private static readonly OUTPUT_FORMATS = ['markdown', 'asciidoc', 'enhanced-asciidoc', 'optimized-asciidoc', 'pandoc-asciidoc', 'pandoc-markdown', 'enhanced-markdown', 'madcap-markdown', 'writerside-markdown'];
   private static readonly VARIABLE_FORMATS = ['adoc', 'writerside'];
   
   /**
@@ -51,16 +51,6 @@ export class InputValidator {
       warnings.push(...adocValidation.warnings);
       if (adocValidation.sanitizedOptions) {
         sanitizedOptions.asciidocOptions = adocValidation.sanitizedOptions;
-      }
-    }
-
-    // Validate Zendesk options
-    if (options.zendeskOptions) {
-      const zendeskValidation = await this.validateZendeskOptions(options.zendeskOptions);
-      errors.push(...zendeskValidation.errors);
-      warnings.push(...zendeskValidation.warnings);
-      if (zendeskValidation.sanitizedOptions) {
-        sanitizedOptions.zendeskOptions = zendeskValidation.sanitizedOptions;
       }
     }
 
@@ -352,58 +342,6 @@ export class InputValidator {
     booleanOptions.forEach(option => {
       if (options[option as keyof AsciidocOptions] !== undefined && 
           typeof options[option as keyof AsciidocOptions] !== 'boolean') {
-        warnings.push(`${option} should be boolean`);
-      }
-    });
-
-    return {
-      isValid: errors.length === 0,
-      errors,
-      warnings,
-      sanitizedOptions: errors.length === 0 ? sanitizedOptions : undefined
-    };
-  }
-
-  /**
-   * Validate Zendesk options
-   */
-  private static async validateZendeskOptions(options: ZendeskOptions): Promise<ValidationResult> {
-    const errors: string[] = [];
-    const warnings: string[] = [];
-    const sanitizedOptions = { ...options };
-
-    // Validate maxTags
-    if (options.maxTags !== undefined) {
-      if (typeof options.maxTags !== 'number' || options.maxTags < 1 || options.maxTags > 50) {
-        warnings.push('maxTags should be a number between 1 and 50, defaulting to 10');
-        sanitizedOptions.maxTags = 10;
-      }
-    }
-
-    // Validate CSS output path if provided
-    if (options.cssOutputPath) {
-      const pathValidation = await this.validateFilePath(options.cssOutputPath, 'write');
-      if (!pathValidation.isValid) {
-        errors.push(`Invalid CSS output path: ${pathValidation.errors.join(', ')}`);
-      }
-      warnings.push(...pathValidation.warnings);
-    }
-
-    // Validate locale format
-    if (options.locale && !/^[a-z]{2}-[a-z]{2}$/.test(options.locale)) {
-      warnings.push('locale should be in format "en-us", defaulting to "en-us"');
-      sanitizedOptions.locale = 'en-us';
-    }
-
-    // Validate boolean options
-    const booleanOptions = [
-      'generateTags', 'sanitizeHtml', 'ignoreVideos', 
-      'inlineStyles', 'generateStylesheet'
-    ];
-
-    booleanOptions.forEach(option => {
-      if (options[option as keyof ZendeskOptions] !== undefined && 
-          typeof options[option as keyof ZendeskOptions] !== 'boolean') {
         warnings.push(`${option} should be boolean`);
       }
     });

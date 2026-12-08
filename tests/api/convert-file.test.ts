@@ -76,30 +76,6 @@ describe('/api/convert-file', () => {
       expect(data.filename).toBe('test.md');
     });
 
-    it('should convert HTML file to Zendesk format', async () => {
-      const fileBuffer = Buffer.from('<h1>Test Title</h1><p>Test content</p>');
-      const file = new File([fileBuffer], 'test.htm', { type: 'text/html' });
-      
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('format', 'zendesk');
-      formData.append('inputType', 'html');
-
-      const request = new NextRequest('http://localhost:3000/api/convert-file', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const response = await POST(request);
-      expect(response.status).toBe(200);
-
-      const data = await response.json();
-      expect(data.success).toBe(true);
-      expect(data.content).toContain('Test Title');
-      expect(data.content).toContain('Test content');
-      expect(data.filename).toBe('test.html');
-    });
-
     it('should handle MadCap files', async () => {
       const madcapContent = `
         <html xmlns:MadCap="http://www.madcapsoftware.com/Schemas/MadCap.xsd">

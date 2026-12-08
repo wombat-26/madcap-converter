@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
 
-export type OutputFormat = 'asciidoc' | 'writerside-markdown' | 'zendesk'
+export type OutputFormat = 'asciidoc' | 'writerside-markdown'
 
 export interface ConversionOptions {
   // Common options
@@ -51,19 +51,6 @@ export interface ConversionOptions {
     instanceName?: string
   }
   
-  // Zendesk options
-  zendeskOptions?: {
-    sectionId?: string
-    locale?: string
-    authorEmail?: string
-    preserveAnchors?: boolean
-    visibility?: string
-    permissionGroupId?: string
-    userSegmentId?: string
-    removeConditions?: boolean
-    conditionHandling?: string
-    preserveMadCapFeatures?: boolean
-  }
   
   // Variable options
   variableOptions?: {
@@ -151,7 +138,6 @@ interface ConversionActions {
   updateOptions: (options: Partial<ConversionOptions>) => void
   updateAsciidocOptions: (options: Partial<ConversionOptions['asciidocOptions']>) => void
   updateMarkdownOptions: (options: Partial<ConversionOptions['markdownOptions']>) => void
-  updateZendeskOptions: (options: Partial<ConversionOptions['zendeskOptions']>) => void
   updateVariableOptions: (options: Partial<ConversionOptions['variableOptions']>) => void
   updateGlossaryOptions: (options: Partial<ConversionOptions['glossaryOptions']>) => void
   
@@ -224,12 +210,6 @@ const initialState: ConversionState = {
       imageBaseUrl: '',
       removeEmptyTableCells: false,
       instanceName: 'default',
-    },
-    zendeskOptions: {
-      sectionId: '',
-      locale: 'en-us',
-      authorEmail: '',
-      preserveAnchors: false,
     },
     variableOptions: {
       extractVariables: true,
@@ -306,13 +286,6 @@ export const useConversionStore = create<ConversionStore>()(
             },
           })),
         
-        updateZendeskOptions: (options) =>
-          set((state) => ({
-            options: {
-              ...state.options,
-              zendeskOptions: { ...(state.options.zendeskOptions || {}), ...options },
-            },
-          })),
         
         updateVariableOptions: (options) =>
           set((state) => ({
