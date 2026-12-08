@@ -13,7 +13,7 @@ import { basename, dirname, extname, resolve } from 'path';
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
-import { decodeText, fsPath, isEl, isExternalUrl, nfc, rawText, safeDecodeUri } from './util.js';
+import { decodeText, fsPath, isEl, isExternalUrl, nfc, rawText, safeDecodeUri } from './util';
 
 export interface LoadOptions {
   /** Condition tags ("Set.Tag") to exclude. Content is dropped when ALL of its conditions are excluded. */

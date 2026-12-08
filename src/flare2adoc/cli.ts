@@ -15,8 +15,8 @@
  */
 import { mkdirSync, statSync, writeFileSync } from 'fs';
 import { dirname, join, relative } from 'path';
-import { convertProject, convertTopicFile } from './index.js';
-import { validateFiles } from './validate.js';
+import { convertProject, convertTopicFile } from './index';
+import { validateFiles } from './validate';
 
 const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith('--') && a !== '--exclude'));

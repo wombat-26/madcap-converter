@@ -277,7 +277,7 @@ export class DocumentService {
     outputPath: string | undefined,
     options: Partial<ConversionOptions>,
   ): Promise<ConversionResult> {
-    const { convertTopicFile } = await import('../../flare2adoc/index.js');
+    const { convertTopicFile } = await import('../../flare2adoc/index');
     const res = convertTopicFile(inputPath, {
       excludeConditions: options.excludeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
@@ -291,7 +291,7 @@ export class DocumentService {
         options.asciidocOptions?.glossaryOptions?.includeGlossary || (options as any).glossaryOptions?.includeGlossary
       );
       if (includeGlossary) {
-        const { renderGlossaryDocument, loadProject } = await import('../../flare2adoc/index.js');
+        const { renderGlossaryDocument, loadProject } = await import('../../flare2adoc/index');
         const g = options.asciidocOptions?.glossaryOptions ?? (options as any).glossaryOptions ?? {};
         const rel = g.glossaryFormat === 'book-appendix' ? 'appendices/glossary.adoc' : 'glossary.adoc';
         const glossaryAdoc = renderGlossaryDocument(
@@ -322,7 +322,7 @@ export class DocumentService {
 
   async convertString(content: string, options: ConversionOptions): Promise<ConversionResult> {
     if (options.format === 'asciidoc' && options.inputType !== 'word' && !(options as any).legacyAsciidoc) {
-      const { convertTopicHtml, convertTopicFile } = await import('../../flare2adoc/index.js');
+      const { convertTopicHtml, convertTopicFile } = await import('../../flare2adoc/index');
       const { existsSync } = await import('fs');
       const res =
         options.inputPath && /\.html?$/i.test(options.inputPath) && existsSync(options.inputPath)
