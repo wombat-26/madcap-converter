@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CatapultGlossary>
+  <GlossaryEntry glossTerm="Glossary.Term0" TermClass="Popup">
+    <Terms>
+      <Term>Budget</Term>
+    </Terms>
+    <Definition Link="">Planned spend for a period.</Definition>
+  </GlossaryEntry>
+  <GlossaryEntry glossTerm="Glossary.Term1" TermClass="Popup">
+    <Terms>
+      <Term>Activity</Term>
+    </Terms>
+    <Definition Link="">
+      <p>Any <i>targeted</i> action of a company.</p>
+    </Definition>
+  </GlossaryEntry>
+</CatapultGlossary>

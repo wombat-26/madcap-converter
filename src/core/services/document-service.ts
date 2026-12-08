@@ -1,6 +1,6 @@
 import { readFile, writeFile, mkdir } from 'fs/promises';
 import { extname, dirname, basename, join } from 'path';
-import { HTMLConverter, WordConverter, MadCapConverter, ZendeskConverter, AsciiDocConverter, EnhancedAsciiDocConverter } from '../converters/index';
+import { HTMLConverter, WordConverter, MadCapConverter, AsciiDocConverter, EnhancedAsciiDocConverter } from '../converters/index';
 import WritersideMarkdownConverter from '../converters/writerside-markdown-converter';
 import { ConversionOptions, ConversionResult, DocumentConverter } from '../types/index';
 import { errorHandler } from './error-handler';
@@ -19,7 +19,6 @@ export class DocumentService {
       ['doc', new WordConverter()],
       ['madcap', new MadCapConverter()],
       ['xml', new MadCapConverter()],
-      ['zendesk', new ZendeskConverter()],
       ['asciidoc', new EnhancedAsciiDocConverter()],
       ['writerside-markdown', new WritersideMarkdownConverter()]
     ]);
@@ -87,6 +86,11 @@ export class DocumentService {
     }
     const format = actualOptions.format || 'asciidoc';
 
+    // MadCap Flare topics → AsciiDoc: dedicated pipeline (src/flare2adoc)
+    if (format === 'asciidoc' && (extension === 'htm' || extension === 'html') && !(actualOptions as any).legacyAsciidoc) {
+      return this.convertWithFlare2Adoc(inputPath, outputPath, actualOptions);
+    }
+
     let input: string | Buffer;
     
     if (extension === 'docx' || extension === 'doc') {
@@ -95,15 +99,9 @@ export class DocumentService {
     } else {
       input = await errorHandler.safeReadFile(inputPath, 'utf8');
       
-      // Check if HTML/HTM files contain MadCap content or if target is Zendesk
+      // Check if HTML/HTM files contain MadCap content
       if ((extension === 'html' || extension === 'htm') && typeof input === 'string') {
-        if (format === 'zendesk') {
-          // Use Zendesk converter for Zendesk format
-          converter = this.converters.get('zendesk')!;
-          if (this.containsMadCapContent(input)) {
-            inputType = 'madcap';
-          }
-        } else if (format === 'asciidoc') {
+        if (format === 'asciidoc') {
           // Always use EnhancedAsciiDocConverter for asciidoc format
           // It has MadCap preprocessing built in
           converter = this.converters.get('asciidoc')!;
@@ -133,7 +131,6 @@ export class DocumentService {
       inputPath: inputPath, // Always use the actual file path for proper snippet resolution
       extractedVariables: (actualOptions as any).extractedVariables, // Pre-extracted variables from batch processing
       variableOptions: actualOptions.variableOptions,
-      zendeskOptions: actualOptions.zendeskOptions,
       asciidocOptions: actualOptions.asciidocOptions
     };
 
@@ -274,7 +271,76 @@ export class DocumentService {
     return result;
   }
 
+  /** Flare topic → AsciiDoc via the flare2adoc pipeline (snippets, variables, conditions, lists, …). */
+  private async convertWithFlare2Adoc(
+    inputPath: string,
+    outputPath: string | undefined,
+    options: Partial<ConversionOptions>,
+  ): Promise<ConversionResult> {
+    const { convertTopicFile } = await import('../../flare2adoc/index.js');
+    const res = convertTopicFile(inputPath, {
+      excludeConditions: options.excludeConditions,
+      inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
+    });
+    if (outputPath) {
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, res.adoc, 'utf8');
+      if (res.variablesAdoc) await writeFile(join(dirname(outputPath), '_variables.adoc'), res.variablesAdoc, 'utf8');
+      // Glossary file next to the topic (asciidocOptions.glossaryOptions.includeGlossary)
+      const includeGlossary = !!(
+        options.asciidocOptions?.glossaryOptions?.includeGlossary || (options as any).glossaryOptions?.includeGlossary
+      );
+      if (includeGlossary) {
+        const { renderGlossaryDocument, loadProject } = await import('../../flare2adoc/index.js');
+        const g = options.asciidocOptions?.glossaryOptions ?? (options as any).glossaryOptions ?? {};
+        const rel = g.glossaryFormat === 'book-appendix' ? 'appendices/glossary.adoc' : 'glossary.adoc';
+        const glossaryAdoc = renderGlossaryDocument(
+          loadProject(inputPath),
+          join(dirname(inputPath), rel.replace(/\.adoc$/, '.htm')),
+          rel,
+          { format: g.glossaryFormat, title: g.glossaryTitle },
+          options.excludeConditions,
+        );
+        if (glossaryAdoc) {
+          await mkdir(dirname(join(dirname(outputPath), rel)), { recursive: true });
+          await writeFile(join(dirname(outputPath), rel), glossaryAdoc, 'utf8');
+        }
+      }
+    }
+    return {
+      content: res.adoc,
+      variablesFile: res.variablesAdoc,
+      metadata: {
+        title: res.title,
+        wordCount: res.adoc.split(/\s+/).filter(Boolean).length,
+        images: res.resources,
+        warnings: res.warnings,
+        format: 'asciidoc',
+      },
+    };
+  }
+
   async convertString(content: string, options: ConversionOptions): Promise<ConversionResult> {
+    if (options.format === 'asciidoc' && options.inputType !== 'word' && !(options as any).legacyAsciidoc) {
+      const { convertTopicHtml, convertTopicFile } = await import('../../flare2adoc/index.js');
+      const { existsSync } = await import('fs');
+      const res =
+        options.inputPath && /\.html?$/i.test(options.inputPath) && existsSync(options.inputPath)
+          ? convertTopicFile(options.inputPath, { excludeConditions: options.excludeConditions })
+          : convertTopicHtml(content, { excludeConditions: options.excludeConditions });
+      return {
+        content: res.adoc,
+        variablesFile: res.variablesAdoc,
+        metadata: {
+          title: res.title,
+          wordCount: res.adoc.split(/\s+/).filter(Boolean).length,
+          images: res.resources,
+          warnings: res.warnings,
+          format: 'asciidoc',
+        },
+      };
+    }
+
     // Validate input content
     const contentValidation = InputValidator.validateInputContent(content, options.inputType);
     if (!contentValidation.isValid) {
@@ -290,9 +356,7 @@ export class DocumentService {
     let converter = this.getConverterForInputType(options.inputType);
     
     // Override converter selection for specific formats
-    if (options.format === 'zendesk') {
-      converter = this.converters.get('zendesk')!;
-    } else if (options.format === 'writerside-markdown') {
+    if (options.format === 'writerside-markdown') {
       // Use WritersideMarkdownConverter for Writerside format
       converter = this.converters.get('writerside-markdown')!;
     } else if (options.format === 'asciidoc' && options.inputType === 'html') {
@@ -307,9 +371,7 @@ export class DocumentService {
     let converter = this.getConverterForInputType(options.inputType);
     
     // Override converter selection for specific formats
-    if (options.format === 'zendesk') {
-      converter = this.converters.get('zendesk')!;
-    } else if (options.format === 'writerside-markdown') {
+    if (options.format === 'writerside-markdown') {
       // Use WritersideMarkdownConverter for Writerside format
       converter = this.converters.get('writerside-markdown')!;
     } else if (options.format === 'asciidoc' && options.inputType === 'html') {

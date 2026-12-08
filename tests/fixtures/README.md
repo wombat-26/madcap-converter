@@ -191,7 +191,6 @@ Pre-configured combinations of projects and test cases for specific scenarios:
 - **performance**: Scalability and performance testing
 - **asciidoc**: AsciiDoc-specific features and formatting
 - **writerside**: Writerside Markdown-specific features
-- **zendesk**: Zendesk HTML-specific features
 
 ## Utilities and Helpers
 
@@ -271,7 +270,7 @@ Current fixture statistics:
 - **Projects**: 5 complete test projects
 - **Test Cases**: 50+ individual conversion test cases
 - **Categories**: 7 test case categories
-- **Formats**: Support for AsciiDoc, Writerside Markdown, and Zendesk HTML
+- **Formats**: Support for AsciiDoc and Writerside Markdown
 
 ## Contributing
 

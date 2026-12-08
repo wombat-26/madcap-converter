@@ -51,7 +51,7 @@ export class MadCapConverter implements DocumentConverter {
       
       // Debug logging disabled to prevent MCP protocol issues
     } else {
-      // For other formats (markdown, zendesk), apply standard HTML processing
+      // For other formats (markdown), apply standard HTML processing
       const dom = new JSDOM(processedHtml, { contentType: 'text/html' });
       const document = dom.window.document;
       
@@ -70,11 +70,6 @@ export class MadCapConverter implements DocumentConverter {
     if (options.format === 'asciidoc') {
       result = await this.asciidocConverter.convert(finalHtml, options);
       converterVariableExtractor = this.asciidocConverter.getVariableExtractor();
-    } else if (options.format === 'zendesk') {
-      // Import and use ZendeskConverter directly for zendesk format
-      const { ZendeskConverter } = await import('./zendesk-converter');
-      const zendeskConverter = new ZendeskConverter();
-      result = await zendeskConverter.convert(finalHtml, options);
     } else {
       // For markdown and other formats, use HTMLConverter
       result = await this.htmlConverter.convert(finalHtml, options);

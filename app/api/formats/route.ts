@@ -15,12 +15,6 @@ export async function GET() {
         description: 'CommonMark-compliant converter optimized for JetBrains Writerside',
         extensions: ['.md'],
       },
-      {
-        name: 'zendesk',
-        label: 'Zendesk HTML',
-        description: 'Zendesk-optimized HTML with metadata and API integration',
-        extensions: ['.html'],
-      },
     ],
     inputTypes: [
       {

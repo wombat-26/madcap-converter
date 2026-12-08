@@ -1,5 +1,5 @@
 export interface ConversionOptions {
-  format: 'asciidoc' | 'writerside-markdown' | 'zendesk';
+  format: 'asciidoc' | 'writerside-markdown';
   inputType: 'html' | 'word' | 'madcap';
   preserveFormatting?: boolean; // Always defaults to true - formatting is always preserved
   extractImages?: boolean;
@@ -9,7 +9,6 @@ export interface ConversionOptions {
   inputPath?: string; // Source file path for snippet resolution
   projectRootPath?: string; // Project root directory for batch processing snippet resolution
   extractedVariables?: ExtractedVariable[]; // Pre-extracted variables from batch processing
-  zendeskOptions?: ZendeskConversionOptions;
   variableOptions?: VariableExtractionOptions;
   asciidocOptions?: AsciiDocConversionOptions;
   writersideOptions?: WritersideConversionOptions;
@@ -147,20 +146,6 @@ export interface VariableExtractionOptions {
   autoDiscoverFLVAR?: boolean; // Automatically find FLVAR files in project (default: true)
 }
 
-export interface ZendeskConversionOptions {
-  sectionId?: string;
-  locale?: string;
-  userSegmentId?: string;
-  permissionGroupId?: string;
-  generateTags?: boolean; // AI-based content tagging
-  maxTags?: number; // Default 10 (Zendesk limit)
-  sanitizeHtml?: boolean; // Remove unsafe HTML tags
-  ignoreVideos?: boolean; // Skip video processing
-  inlineStyles?: boolean; // Apply inline CSS styles (default: true)
-  generateStylesheet?: boolean; // Generate separate CSS file (default: false)
-  cssOutputPath?: string; // Path for CSS file when generateStylesheet is true
-}
-
 export interface ConversionResult {
   content: string;
   stylesheet?: string; // Generated CSS content when generateStylesheet is true
@@ -172,7 +157,6 @@ export interface ConversionResult {
     images?: string[];
     warnings?: string[];
     variables?: ExtractedVariable[]; // Variables found during conversion
-    zendeskMetadata?: ZendeskArticleMetadata;
     brokenLinks?: any[]; // Link validation results if validation was performed
     format?: string;
     processingTime?: number; // Processing time in milliseconds (from PerformanceOptimizer)
@@ -187,18 +171,6 @@ export interface ExtractedVariable {
   namespace?: string; // Variable set namespace (e.g., "General")
   key: string; // Variable key (e.g., "ProductName")
   source: 'madcap' | 'fallback'; // Whether value came from MadCap or fallback
-}
-
-export interface ZendeskArticleMetadata {
-  title: string;
-  body: string;
-  locale: string;
-  sectionId?: string;
-  userSegmentId?: string;
-  permissionGroupId?: string;
-  contentTagIds?: string[];
-  suggestedTags?: string[];
-  draft: boolean;
 }
 
 export interface DocumentConverter {
@@ -239,5 +211,4 @@ export interface ConditionInfo {
 // Re-export new types with correct names for backward compatibility
 export type AsciidocOptions = AsciiDocConversionOptions;
 export type VariableOptions = VariableExtractionOptions;
-export type ZendeskOptions = ZendeskConversionOptions;
 export type WritersideOptions = WritersideConversionOptions;

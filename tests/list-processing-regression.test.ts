@@ -212,9 +212,11 @@ describe('List Processing Regression Tests', () => {
       const result = await documentService.convertString(html, options);
       expect(result.content).toBeDefined();
       
-      // Should have proper section breaks and list formatting
-      expect(result.content).toMatch(/=== Section/);
-      expect(result.content).toMatch(/==== Subsection/);
+      // Should have proper section breaks and list formatting. h2 is the first level below the
+      // document title (==), h3 the next (===); skipping a level makes Asciidoctor warn
+      // "section title out of sequence".
+      expect(result.content).toMatch(/^== Section$/m);
+      expect(result.content).toMatch(/^=== Subsection$/m);
       expect(result.content).toMatch(/^\. First$/m);
       expect(result.content).toMatch(/^\* Bullet$/m);
     });
