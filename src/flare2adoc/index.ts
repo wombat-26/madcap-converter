@@ -8,19 +8,19 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, relative, resolve } from 'path';
-import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter.js';
-import { anchorTexts, clearCache, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess.js';
-import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type GlossaryEntry, type TocEntry } from './project.js';
-import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util.js';
+import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
+import { anchorTexts, clearCache, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
+import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
+import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
 
-export { FlareAsciiDocConverter } from './converter.js';
+export { FlareAsciiDocConverter } from './converter';
 
 export interface GlossaryFileOptions {
   /** 'separate' → glossary.adoc (own document), 'book-appendix' → appendices/glossary.adoc ([appendix] section). */
   format?: 'separate' | 'book-appendix';
   title?: string;
 }
-export { loadProject, findProjectRoot } from './project.js';
+export { loadProject, findProjectRoot } from './project';
 
 export interface Flare2AdocOptions {
   /** Condition tags to exclude, e.g. ["Status.XX Deprecated"]. */

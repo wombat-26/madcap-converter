@@ -488,7 +488,7 @@ export class BatchService {
     outputDir: string,
     options: BatchConversionOptions,
   ): Promise<BatchConversionResult> {
-    const { convertProject } = await import('../../flare2adoc/index.js');
+    const { convertProject } = await import('../../flare2adoc/index');
     const progress = (p: Partial<ConversionProgress>) =>
       options.onProgress?.({ currentFile: '', currentFileIndex: 0, totalFiles: 0, percentage: 0, status: 'converting', ...p });
     progress({ status: 'discovering', message: 'Analysing Flare project' });

@@ -26,9 +26,9 @@ import {
   relPosix,
   safeDecodeUri,
   styleProp,
-} from './util.js';
-import { isExcludedBy, parseHtml } from './preprocess.js';
-import type { GlossaryEntry, ImageSize } from './project.js';
+} from './util';
+import { isExcludedBy, parseHtml } from './preprocess';
+import type { GlossaryEntry, ImageSize } from './project';
 
 export interface ConvertEnv {
   /** Absolute path of the source topic. */

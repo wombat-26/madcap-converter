@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { basename, dirname, extname, join, resolve } from 'path';
 import * as cheerio from 'cheerio';
-import { decodeText, nfc, safeDecodeUri } from './util.js';
+import { decodeText, nfc, safeDecodeUri } from './util';
 
 export interface FlareProject {
   /** Folder containing the .flprj file (or the best guess). */
