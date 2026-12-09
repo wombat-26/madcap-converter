@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pictures also convert on Netlify. Single Word files download as a ZIP with `images/`.
 - **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
+
+### Fixed
+- Batch selection: a new folder (project) replaces the previous selection, and anything dropped after a
+  project replaces it too; loose files still add up. A Word file dropped after a project no longer converts
+  the old project along with it.
 - **Writerside output** of the flare2adoc pipeline (`src/flare2adoc/writerside.ts`, `writerside-project.ts`):
   a complete help module (`writerside.cfg`, one `.tree` instance per Flare TOC, `v.list`, `topics/`, `images/`)
   from a Flare project, or a single topic. CLI: `--writerside`, `--no-collapsible`.

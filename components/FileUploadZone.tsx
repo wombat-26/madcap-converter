@@ -8,7 +8,18 @@ import { cn } from '@/lib/utils'
 import { Upload, FolderOpen, FileText, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useNotificationStore } from '@/stores/useNotificationStore'
-import { processDraggedItems, supportsFolderDragAndDrop } from '@/lib/folder-utils'
+import { processDraggedItems, supportsFolderDragAndDrop, relativePathOf } from '@/lib/folder-utils'
+
+const fromFolder = (list: File[]) => list.some((f) => relativePathOf(f).includes('/'))
+
+/**
+ * Loose files add up; a folder (a project) is never mixed with anything else:
+ * when the old or the new selection comes from a folder, the new one replaces the old one.
+ */
+export function mergeSelection(current: File[], incoming: File[]): File[] {
+  if (current.length === 0 || fromFolder(current) || fromFolder(incoming)) return incoming
+  return [...current, ...incoming]
+}
 
 interface FileUploadZoneProps {
   title: string
@@ -129,11 +140,11 @@ export function FileUploadZone({
         }
 
         if (multiple) {
-          onFilesChange([...files, ...result.files])
+          onFilesChange(mergeSelection(files, result.files))
           addNotification({
             type: 'success',
             title: 'Folder processed',
-            message: `Added ${result.files.length} files from folder.`,
+            message: `${result.files.length} files from the folder are ready (replacing the previous selection).`,
           })
         } else {
           onFilesChange([result.files[0]])
@@ -222,7 +233,7 @@ export function FileUploadZone({
         
         // Continue with only valid files
         if (multiple) {
-          onFilesChange([...files, ...validFiles])
+          onFilesChange(mergeSelection(files, validFiles))
           addNotification({
             type: 'success',
             title: 'Valid files added',
@@ -241,7 +252,7 @@ export function FileUploadZone({
     }
 
     if (multiple) {
-      onFilesChange([...files, ...droppedFiles])
+      onFilesChange(mergeSelection(files, droppedFiles))
       addNotification({
         type: 'success',
         title: 'Files added',
@@ -266,7 +277,7 @@ export function FileUploadZone({
     const fileArray = Array.from(selectedFiles)
     
     if (multiple) {
-      onFilesChange([...files, ...fileArray])
+      onFilesChange(mergeSelection(files, fileArray))
       addNotification({
         type: 'success',
         title: isFolder ? 'Folder loaded' : 'Files added',
