@@ -473,6 +473,20 @@ export default function MadCapConverterWebUI() {
     if (newFiles.length === 0) {
       return
     }
+
+    // Topics without the Flare project files: TOCs, variables and glossaries are missing.
+    // A browser cannot reach the parent folder of a dropped folder, so only a hint is possible.
+    const relPaths = newFiles.map(f => ((f as any).webkitRelativePath || f.name) as string)
+    const hasTopics = relPaths.some(p => /\.html?$/i.test(p))
+    const hasProjectFiles = relPaths.some(p => /\.(fltoc|flvar|flglo|flprj)$/i.test(p))
+    if (hasTopics && !hasProjectFiles) {
+      warning(
+        'Project folder missing',
+        'Only topics were dropped (e.g. the Content folder). Without the Project folder there are no books per TOC, ' +
+          'no variable values and no glossary. Drop the whole Flare project folder (with Content and Project) instead.',
+        15000
+      )
+    }
     
     // Debug: Log file details
     console.log('Files:', newFiles.map(f => ({ name: f.name, type: f.type, size: f.size })))

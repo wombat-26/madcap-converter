@@ -77,6 +77,7 @@ export class DocumentService {
     const res = convertTopicFile(inputPath, {
       excludeConditions: options.excludeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
+      collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
     });
     const result = adocResult(res);
     if (outputPath) {
