@@ -30,6 +30,20 @@ async function processEntry(entry: FileSystemEntry, acceptedTypes?: string[]): P
         fileEntry.file(resolve, reject)
       })
 
+      // macOS/Windows metadata files are never part of a project
+      if (/^(\.|\._|Thumbs\.db$|desktop\.ini$)/i.test(file.name)) return results
+
+      // Files from a dropped folder have no webkitRelativePath (only <input webkitdirectory>
+      // sets it). Add it, so the folder structure reaches the server.
+      const relativePath = entry.fullPath.replace(/^\/+/, '')
+      if (!(file as any).webkitRelativePath) {
+        try {
+          Object.defineProperty(file, 'webkitRelativePath', { value: relativePath, configurable: true })
+        } catch {
+          /* read-only in this browser: the server falls back to inferring the structure */
+        }
+      }
+
       const isValid = acceptedTypes ? isFileTypeAccepted(file, acceptedTypes) : true
       
       results.push({

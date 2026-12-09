@@ -21,6 +21,11 @@ interface FileUploadZoneProps {
   className?: string
   disabled?: boolean
   hint?: string
+  /**
+   * Called when a folder is dropped on a single-file zone. Receives all files of the
+   * folder (with relative paths), e.g. to hand them over to the batch conversion.
+   */
+  onFolderDrop?: (files: File[]) => void
 }
 
 export function FileUploadZone({
@@ -33,7 +38,8 @@ export function FileUploadZone({
   isFolder = false,
   className,
   disabled = false,
-  hint
+  hint,
+  onFolderDrop
 }: FileUploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessingFolder, setIsProcessingFolder] = useState(false)
@@ -82,7 +88,24 @@ export function FileUploadZone({
           duration: 3000,
         })
 
-        const result = await processDraggedItems(items, accept)
+        // Folder zones take the whole folder (images, variables, snippets, TOCs and styles
+        // are needed for the conversion), like a folder chosen with the Browse button.
+        // A single-file zone hands a dropped folder over to onFolderDrop.
+        const takesFolder = isFolder || (!multiple && !!onFolderDrop)
+        const result = await processDraggedItems(items, takesFolder ? undefined : accept)
+
+        if (!isFolder && !multiple) {
+          if (onFolderDrop && result.files.length > 0) {
+            onFolderDrop(result.files)
+            return
+          }
+          addNotification({
+            type: 'warning',
+            title: 'Folder dropped',
+            message: 'Folders can only be converted in the Batch Conversion tab.',
+          })
+          return
+        }
         
         if (result.errors.length > 0) {
           console.warn('Folder processing errors:', result.errors)
@@ -232,7 +255,7 @@ export function FileUploadZone({
         message: `${droppedFiles[0].name} is ready for conversion.`,
       })
     }
-  }, [isFolder, multiple, accept, files, onFilesChange, addNotification, isProcessingFolder])
+  }, [isFolder, multiple, accept, files, onFilesChange, addNotification, isProcessingFolder, onFolderDrop])
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = e.target.files

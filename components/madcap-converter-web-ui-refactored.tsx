@@ -340,7 +340,11 @@ export default function MadCapConverterWebUI() {
       info('Starting conversion', `Converting ${files.length} files...`)
 
       const formData = new FormData()
-      files.forEach(file => formData.append('files', file))
+      files.forEach(file => {
+        formData.append('files', file)
+        // relative path inside the dropped/selected folder, so the server keeps the structure
+        formData.append('paths', (file as any).webkitRelativePath || file.name)
+      })
       formData.append('format', format)
       formData.append('sessionId', newSessionId) // Pass session ID to API
       formData.append('options', JSON.stringify({
@@ -570,6 +574,11 @@ export default function MadCapConverterWebUI() {
                 description="Convert a single HTML, HTM, DOCX, or MadCap file"
                 files={singleFile}
                 onFilesChange={setSingleFile}
+                onFolderDrop={(folderFiles) => {
+                  setActiveTab('batch')
+                  handleBatchFilesChange(folderFiles)
+                  info('Folder moved to Batch Conversion', `${folderFiles.length} files from the dropped folder are ready for batch conversion.`)
+                }}
                 accept=".html,.htm,.docx,.doc,.flsnp"
                 hint="Supported: HTML, HTM, DOCX, DOC, FLSNP"
               />
