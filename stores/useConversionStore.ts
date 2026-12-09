@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
+import { conditionExtract } from '@/lib/upload-bundle'
 
 export type OutputFormat = 'asciidoc' | 'writerside-markdown'
 
@@ -345,25 +346,16 @@ export const useConversionStore = create<ConversionStore>()(
           set({ isAnalyzingConditions: true })
           
           try {
-            const formData = new FormData()
-            files.forEach(file => formData.append('files', file))
-            
-            // Convert files to the format expected by analyze-conditions API
-            const filePromises = files.map(file => {
-              return new Promise<{ name: string, content: string, isBase64: boolean }>((resolve) => {
-                const reader = new FileReader()
-                reader.onload = () => {
-                  resolve({
-                    name: file.name,
-                    content: reader.result as string,
-                    isBase64: false
-                  })
-                }
-                reader.readAsText(file)
-              })
-            })
-            
-            const fileContents = await Promise.all(filePromises)
+            // only topics/snippets, and of those only the condition attributes (small request)
+            const fileContents = await Promise.all(
+              files
+                .filter(file => /\.(htm|html|flsnp)$/i.test(file.name))
+                .map(async file => ({ name: file.name, content: await conditionExtract(file), isBase64: false }))
+            )
+            if (fileContents.length === 0) {
+              set({ isAnalyzingConditions: false })
+              return
+            }
             console.log('[analyzeConditions] Read', fileContents.length, 'file contents')
             
             const response = await fetch('/api/analyze-conditions', {

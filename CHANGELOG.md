@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/flare2adoc-writerside.test.ts`.
 
 ### Changed
+- Web UI batch upload (`lib/upload-bundle.ts`): text files go to the server as one compressed bundle, pictures
+  only as stubs with their size; the browser puts the real files into the result ZIP. Whole projects fit the
+  hosting limits (JM DE 7.5: 89 MB project → 1 MB upload). The condition analysis sends only the condition
+  attributes (3 MB → 45 KB).
 - `DocumentService` and `BatchService` use the flare2adoc pipeline for every conversion, AsciiDoc and
   Writerside; the web UI's Writerside options are the new ones.
 - Word documents (`.docx`) go through mammoth → HTML → the same pipeline; pictures are written to `images/`.
