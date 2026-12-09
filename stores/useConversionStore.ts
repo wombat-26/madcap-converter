@@ -43,6 +43,10 @@ export interface ConversionOptions {
   
   // Markdown options
   markdownOptions?: {
+    /** Writerside: Flare dropdowns as collapsible chapters (default true) */
+    collapsible?: boolean
+    /** Writerside: one instance (.tree) per Flare TOC (default true) */
+    instances?: boolean
     generateTOC?: boolean
     baseUrl?: string
     imageWidth?: number
@@ -204,6 +208,8 @@ const initialState: ConversionState = {
       validateImagePaths: false,
     },
     markdownOptions: {
+      collapsible: true,
+      instances: true,
       generateTOC: false,
       baseUrl: '',
       imageWidth: 600,

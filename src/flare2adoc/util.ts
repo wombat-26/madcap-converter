@@ -33,6 +33,19 @@ export function sanitizeId(s: string): string {
   return id;
 }
 
+/** Element id for Writerside: ASCII (ä → ae …) since ids end up in URLs, starts with a letter. */
+export function writersideId(s: string): string {
+  let id = s
+    .trim()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+    .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9_.-]+/g, '_');
+  if (!id) id = 'anchor';
+  return /^[A-Za-z]/.test(id) ? id : (id.startsWith('_') ? 'a' : 'a_') + id;
+}
+
 /** AsciiDoc attribute name for a Flare variable "Set.Name". */
 export function attrNameFor(varName: string): string {
   const s = slug(varName);

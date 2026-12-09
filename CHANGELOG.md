@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Writerside output** of the flare2adoc pipeline (`src/flare2adoc/writerside.ts`, `writerside-project.ts`):
+  a complete help module (`writerside.cfg`, one `.tree` instance per Flare TOC, `v.list`, `topics/`, `images/`)
+  from a Flare project, or a single topic. CLI: `--writerside`, `--no-collapsible`.
+  - Admonitions with `{style}`, lists with `{type}`/`{start}`, collapsible chapters for dropdowns (`<chapter>`
+    when content follows the dropdown), images by file name with width, Markdown or XML tables, videos,
+    `<shortcut>`, variables as `%name%`, `{ignore-vars="true"}` for URL-encoded `%…%`.
+  - Ids in ASCII (`ä` → `ae`), topic files named after their titles.
+- `src/flare2adoc/rules.ts`: Flare rules shared by the AsciiDoc and Writerside writers.
+- `tests/flare2adoc-writerside.test.ts`.
+
+### Changed
+- `DocumentService` and `BatchService` use the flare2adoc pipeline for every conversion, AsciiDoc and
+  Writerside; the web UI's Writerside options are the new ones.
+- Word documents (`.docx`) go through mammoth → HTML → the same pipeline; pictures are written to `images/`.
+- Jest leaves `tests/e2e` to Playwright.
+
+### Removed
+- The old converters and their services: `src/core/converters/*` (HTML, MadCap, enhanced/advanced/full/optimized
+  AsciiDoc, Writerside Markdown, Word), MadCap/HTML preprocessors, Writerside batch/project/variable services,
+  validators, TOC discovery, simple services, the MCP server stub (`src/index.ts`), the old web UI
+  (`components/madcap-converter-web-ui.tsx`), the unused API routes `convert-with-toc` and `discover-tocs`,
+  and the tests that only covered them. `legacyAsciidoc` / `legacyWriterside` are gone.
+- Debug scripts, test HTML/ZIP files and reports in the repository root, `.bak` files, a stray `v.list`.
+- Unused packages: six `@radix-ui/*` packages and `diff`.
+
+### Fixed
+- AsciiDoc: links nested in links became nested xrefs; xref targets starting with `@` were not recognized;
+  `{EN}`, `{items}` or `{Sprachkürzel}` in text and variable values were read as attribute references.
+- Folders that cannot be read (e.g. system folders) no longer stop a batch conversion.
+- Code written as one `<pre>` per line (Word imports) becomes one code block.
+- Writerside: pictures and videos missing in the Flare source (e.g. outside the project) are kept as comments
+  instead of references that Writerside reports as VIS001.
+
 ## [1.2.0] - 2026-12-08
 
 ### Added

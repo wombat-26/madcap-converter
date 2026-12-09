@@ -168,7 +168,7 @@ export default function MadCapConverterWebUI() {
         const varUrl = URL.createObjectURL(varBlob)
         const varA = document.createElement('a')
         varA.href = varUrl
-        varA.download = 'variables.' + (options.variableOptions?.variableFormat === 'adoc' ? 'adoc' : 'list')
+        varA.download = format === 'writerside-markdown' ? 'v.list' : '_variables.adoc'
         document.body.appendChild(varA)
         varA.click()
         document.body.removeChild(varA)

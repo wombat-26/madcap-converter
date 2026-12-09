@@ -71,8 +71,8 @@ out/
 
 ### Web UI and API
 
-`DocumentService` and `BatchService` route `format: 'asciidoc'` to flare2adoc (`legacyAsciidoc: true` reaches the
-old converters). With *Copy images* the complete image folders are copied, used or not. With
+`DocumentService` and `BatchService` use flare2adoc for every conversion; Word documents are turned into HTML
+with mammoth first (pictures into `images/`). With *Copy images* the complete image folders are copied, used or not. With
 `asciidocOptions.glossaryOptions.includeGlossary` a `glossary.adoc` (or `appendices/glossary.adoc` for
 `glossaryFormat: 'book-appendix'`) is written from the project's `.flglo` files.
 
@@ -81,6 +81,50 @@ old converters). With *Copy images* the complete image folders are copied, used 
 `tests/flare2adoc.test.ts` (fixture project in `tests/fixtures/flare2adoc-project`) covers the cases above and
 renders the results with Asciidoctor. The real-world reference is the CampaignPl EN project: 88 topics and two
 books render without a single Asciidoctor warning, and the text matches Flare's own HTML5 output.
+
+## 🆕 MadCap Flare → Writerside (December 2026)
+
+The same pipeline writes a [Writerside](https://www.jetbrains.com/help/writerside/) help module
+([`writerside.ts`](src/flare2adoc/writerside.ts), [`writerside-project.ts`](src/flare2adoc/writerside-project.ts)).
+Both writers share the Flare rules in [`rules.ts`](src/flare2adoc/rules.ts), so AsciiDoc and Writerside output
+contain the same text.
+
+```bash
+# whole project → Writerside module
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --writerside
+# a single topic (with v.list and images/ next to it)
+npx tsx src/flare2adoc/cli.ts "/path/to/topic.htm" out --writerside
+# dropdowns as plain chapters instead of collapsible ones
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --writerside --no-collapsible
+```
+
+Output, as Writerside expects it:
+
+| File | Content |
+|------|---------|
+| `writerside.cfg` | `<ihp>` with topics, images (`web-path`), `v.list` and the instances |
+| `<id>.tree` | one instance per Flare TOC (`ou.tree` for "Online User" …), start page = first topic |
+| `v.list` | all Flare variables (`%Set_Name%` in the topics; DateTime variables evaluated) |
+| `topics/*.md` | one Markdown topic per Flare topic, file named after the title (`create-a-new-activity.md`) |
+| `images/` | all images and videos, flat, referenced by file name |
+
+Mapping (following the Writerside documentation):
+
+- Notes/tips/warnings → `> …` blockquotes with `{style="note"|"warning"}`, label as bold title.
+- Lists with 4-space nesting, `{type="alpha-lower"}` / `{type="none"}` / `{start="n"}` after an empty line
+  (other Flare list styles fall back to numbers, with a warning).
+- Dropdowns → `## Title {id="…" collapsible="true"}`; if normal content follows a dropdown,
+  `<chapter title="…" collapsible="true">` so the content stays outside.
+- Images `![alt](file.png){ width="…" }`, inline icons sized by the stylesheet (`style="inline"` above 32 px).
+- Tables: Markdown tables when simple, otherwise `<table style="header-row">` with Markdown in the cells.
+- Videos `<video src="…"/>`, keys `<shortcut>`, code with language, cross-references `[text](topic.md#id)`.
+- `%…%` that is not a variable (URL encoding, code) gets `{ignore-vars="true"}`.
+
+In the web UI choose *Writerside Markdown*: a project folder becomes the module as ZIP, a single topic the
+Markdown file (plus `v.list`). Options: *Dropdowns as collapsible chapters*, *One instance per Flare TOC*.
+Tests: `tests/flare2adoc-writerside.test.ts`.
+Reference runs: CampaignPl EN (88 topics) and JM DE 7.5 (289 topics), text identical to the AsciiDoc output; the
+only remaining findings are links and images that are already broken in the Flare sources.
 
 ---
 
@@ -1335,54 +1379,28 @@ Welcome to {product_name} version {version_number}!
 ```
 madcap-converter/
 ├── src/
-│   ├── types/
-│   │   └── index.ts                    # TypeScript interfaces
-│   ├── converters/
-│   │   ├── html-converter.ts           # HTML processing engine
-│   │   ├── word-converter.ts           # Word document handling
-│   │   ├── madcap-converter.ts         # MadCap to Markdown/AsciiDoc
-│   │   ├── asciidoc-converter.ts       # Enhanced AsciiDoc converter
-│   │   ├── citation-handler.ts         # Academic citation processing
-│   │   ├── enhanced-list-processor.ts  # Advanced list handling
-│   │   ├── math-notation-handler.ts    # Mathematical notation support
-│   │   ├── performance-optimizer.ts    # Performance enhancements
-│   │   ├── text-processor.ts           # Text formatting utilities
-│   │   └── index.ts                    # Converter exports
-│   ├── services/
-│   │   ├── madcap-preprocessor.ts      # Shared MadCap processing
-│   │   ├── variable-extractor.ts       # Variable extraction service
-│   │   ├── toc-discovery.ts            # TOC discovery utilities
-│   │   ├── html-preprocessor.ts        # HTML cleanup service
-│   │   ├── input-validator.ts          # Input validation
-│   │   ├── link-validator.ts           # Link validation service
-│   │   ├── progress-reporter.ts        # Progress tracking
-│   │   └── error-handler.ts            # Error handling utilities
-│   ├── document-service.ts             # Service coordination layer
-│   ├── batch-service.ts                # Folder processing service
-│   ├── toc-service.ts                  # TOC extraction service
-│   └── index.ts                        # MCP server implementation
-├── app/                                # Next.js app directory
-│   ├── api/mcp/route.ts               # MCP API endpoint
-│   ├── layout.tsx                      # Root layout
-│   └── page.tsx                        # Home page
-├── components/                         # React components
-│   ├── madcap-converter-ui.tsx        # Main UI component
-│   └── ui/                            # Radix UI components
-├── lib/                               # Utility libraries
-│   ├── mcp-client.ts                  # MCP client wrapper
-│   └── utils.ts                       # General utilities
-├── tests/                             # Test files
-│   └── asciidoc-converter.test.ts     # AsciiDoc converter tests
-├── build/                             # Compiled server JavaScript
-├── .next/                             # Next.js build output
-├── CLAUDE.md                          # Claude Code guidance
-├── package.json                       # Project dependencies
-├── tsconfig.json                      # Server TypeScript config
-├── tsconfig.ui.json                   # UI TypeScript config
-├── next.config.js                     # Next.js configuration
-├── tailwind.config.js                 # Tailwind CSS config
-├── jest.config.js                     # Jest test configuration
-└── README.md                          # This file
+│   ├── flare2adoc/                     # the conversion pipeline
+│   │   ├── preprocess.ts               # conditions, snippets, URLs, code blocks
+│   │   ├── rules.ts                    # Flare rules shared by both writers
+│   │   ├── converter.ts                # AsciiDoc writer
+│   │   ├── writerside.ts               # Writerside Markdown writer
+│   │   ├── index.ts                    # AsciiDoc project batch, books, glossary
+│   │   ├── writerside-project.ts       # Writerside module (cfg, trees, v.list)
+│   │   ├── project.ts, files.ts, util.ts, validate.ts
+│   │   └── cli.ts                      # command line
+│   └── core/
+│       ├── services/
+│       │   ├── document-service.ts     # single files (HTML, Word)
+│       │   ├── batch-service.ts        # folders / Flare projects
+│       │   ├── condition-analyzer.ts   # conditions of an upload
+│       │   └── flvar-parser.ts         # used by /api/debug-flvar
+│       └── types/index.ts
+├── app/                                # Next.js app and API routes
+├── components/                         # React UI (madcap-converter-web-ui-refactored.tsx)
+├── hooks/, lib/, services/, stores/    # progress (SSE), upload helpers, state
+├── tests/                              # Jest (api, components, flare2adoc, integration), e2e (Playwright)
+├── CLAUDE.md                           # Claude Code guidance
+└── README.md                           # This file
 ```
 
 ### Development Scripts

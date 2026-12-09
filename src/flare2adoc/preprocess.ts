@@ -13,7 +13,7 @@ import { basename, dirname, extname, resolve } from 'path';
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
-import { decodeText, fsPath, isEl, isExternalUrl, nfc, rawText, safeDecodeUri } from './util';
+import { decodeText, fsPath, isEl, isExternalUrl, isText, nfc, rawText, safeDecodeUri } from './util';
 
 export interface LoadOptions {
   /** Condition tags ("Set.Tag") to exclude. Content is dropped when ALL of its conditions are excluded. */
@@ -158,6 +158,21 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
       if (elems.length === 1 && elems[0].tagName === 'p') kids = [...elems[0].children];
     }
     $(el).replaceWith(kids as any);
+  }
+
+  // 4. code written as one <pre> per line (Word imports): one block
+  for (const el of $('pre').toArray() as Element[]) {
+    if (!el.parent) continue;
+    const cls = el.attribs.class || '';
+    let next = el.next;
+    while (next) {
+      while (next && isText(next) && !next.data.trim()) next = next.next;
+      if (!next || !isEl(next) || next.tagName !== 'pre' || (next.attribs.class || '') !== cls) break;
+      const following: AnyNode | null = next.next;
+      $(el).append('\n').append(next.children as any);
+      $(next).remove();
+      next = following;
+    }
   }
 
   const body = (($('body').get(0) as Element | undefined) ?? htmlEl ?? ($.root().get(0) as unknown as Element));

@@ -11,11 +11,13 @@
  *   --no-resources         do not copy images/videos
  *   --collapsible          keep dropdowns collapsible (default: titles become headings)
  *   --rename               name output files after the topic title (h1)
+ *   --writerside           write a Writerside help module (topics/*.md, images/, v.list, *.tree) instead of AsciiDoc
+ *   --no-collapsible       Writerside: dropdowns as plain chapters (default: collapsible chapters)
  *   --validate             render every result with Asciidoctor and report problems
  */
-import { mkdirSync, statSync, writeFileSync } from 'fs';
-import { dirname, join, relative } from 'path';
-import { convertProject, convertTopicFile } from './index';
+import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
+import { basename, dirname, join, relative } from 'path';
+import { convertProject, convertProjectToWriterside, convertTopicFile, convertTopicFileToWriterside } from './index';
 import { validateFiles } from './validate';
 
 const args = process.argv.slice(2);
@@ -27,7 +29,7 @@ for (let i = 0; i < args.length; i++) {
   else if (!args[i].startsWith('--')) pos.push(args[i]);
 }
 if (pos.length < 2) {
-  console.error('usage: flare2adoc <project-dir|topic.htm> <out> [--exclude Set.Tag] [--inline-variables] [--no-books] [--no-resources] [--collapsible] [--rename] [--validate]');
+  console.error('usage: flare2adoc <project-dir|topic.htm> <out> [--exclude Set.Tag] [--inline-variables] [--no-books] [--no-resources] [--collapsible] [--rename] [--writerside] [--validate]');
   process.exit(2);
 }
 const [input, out] = pos;
@@ -39,6 +41,34 @@ const opts = {
   collapsible: flags.has('--collapsible'),
   renameFiles: flags.has('--rename'),
 };
+
+if (flags.has('--writerside')) {
+  if (statSync(input).isFile()) {
+    const res = convertTopicFileToWriterside(input, { ...opts, collapsible: !flags.has('--no-collapsible') });
+    const file = out.endsWith('.md') ? out : join(out, slugless(input) + '.md');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, res.md);
+    if (res.vlist) writeFileSync(join(dirname(file), 'v.list'), res.vlist);
+    if (opts.copyResources && res.media.length) {
+      mkdirSync(join(dirname(file), 'images'), { recursive: true });
+      for (const m of res.media)
+        if (existsSync(m)) copyFileSync(m, join(dirname(file), 'images', basename(m).normalize('NFC').replace(/[^\p{L}\p{N}._-]+/gu, '-')));
+    }
+    res.warnings.forEach((w) => console.warn('warn:', w));
+    console.log(`wrote ${file}`);
+  } else {
+    const rep = convertProjectToWriterside(input, out, { ...opts, instances: opts.books, collapsible: !flags.has('--no-collapsible') });
+    console.log(`project:   ${rep.projectRoot}`);
+    console.log(`topics:    ${rep.topics.length} converted, ${rep.skipped.length} skipped by condition`);
+    console.log(`media:     ${rep.mediaCopied} copied, ${rep.missingMedia.length} missing`);
+    rep.instances.forEach((t) => console.log(`instance:  ${relative(process.cwd(), t)}`));
+    rep.missingMedia.forEach((m) => console.warn('missing:', m));
+    [...rep.warnings, ...rep.topics.flatMap((t) => t.warnings.map((w) => `${relative(rep.projectRoot, t.source)}: ${w}`))].forEach((w) =>
+      console.warn('warn:', w),
+    );
+  }
+  process.exit(0);
+}
 
 if (statSync(input).isFile()) {
   const res = convertTopicFile(input, opts);

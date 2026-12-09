@@ -1,8 +1,0 @@
-= Untitled Document
-:toc:
-:icons: font
-:experimental:
-:source-highlighter: highlight.js
-
-. Item with *bold* text
-. Item with _italic_ text
