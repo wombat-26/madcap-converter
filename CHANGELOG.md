@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Word's own table of contents removed, the "Title" paragraph as document title.
 - **API calls as code in Word**: normal paragraphs that are a request path, a URL with a path, a method
   line (`GET /…`), a command (`curl …`) or a JSON/XML payload become code blocks (JSON indented).
+- **Word template placeholders as variables**: `{{ name }}` (docxtpl, Jinja, Mustache) become variables of the
+  set `Template` (`_variables.adoc` / `v.list`, value `{{name}}`); loops, conditions and dotted names stay text.
+- **Word without heading styles**: bold paragraphs starting with a chapter number (`1. …`, `2.1 …`) are
+  headings, so such documents are split into topics as well.
 - **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 

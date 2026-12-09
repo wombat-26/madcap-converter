@@ -1,4 +1,4 @@
-import { markCodeParagraphs, splitIntoTopics } from '@/lib/word-in-browser'
+import { markCodeParagraphs, placeholderVariables, promoteNumberedHeadings, splitIntoTopics } from '@/lib/word-in-browser'
 
 describe('Word: API calls as code', () => {
   it('turns paths, URLs, method lines and JSON into code', () => {
@@ -50,5 +50,31 @@ describe('Word: chapters become topics', () => {
     const t = topics.find((x) => x.title === 'Buchung')!
     expect(t.html).toContain('href="deaktivierung.htm#_Toc1"')
     expect(t.html).toContain('in Tabelle')
+  })
+})
+
+describe('Word: template placeholders become variables', () => {
+  it('turns simple {{ name }} into Flare variables, keeps loops and dotted names', () => {
+    const names = new Set<string>()
+    const out = placeholderVariables(
+      '<p>ID: <strong>{{contract_id}}</strong> {{ effective_date }}</p><p>{%tr for item in rows %}{{ item.name }}</p><pre>{{code}}</pre>',
+      names,
+    )
+    expect([...names].sort()).toEqual(['contract_id', 'effective_date'])
+    expect(out).toContain('<strong><MadCap:variable name="Template.contract_id" /></strong>')
+    expect(out).toContain('{%tr for item in rows %}{{ item.name }}')
+    expect(out).toContain('<pre>{{code}}</pre>')
+  })
+})
+
+describe('Word: numbered bold paragraphs as headings', () => {
+  it('promotes them only outside tables and only without heading styles', () => {
+    const html = '<p><strong>1. Parties</strong></p><p><strong>2.1 Fees</strong></p><p>2.2 Term. Text</p><table><tr><td><p><strong>3. No</strong></p></td></tr></table>'
+    const out = promoteNumberedHeadings(html)
+    expect(out).toContain('<h1>1. Parties</h1>')
+    expect(out).toContain('<h2>2.1 Fees</h2>')
+    expect(out).toContain('<p>2.2 Term. Text</p>')
+    expect(out).toContain('<p><strong>3. No</strong></p>')
+    expect(promoteNumberedHeadings('<h1>A</h1><p><strong>1. B</strong></p>')).toContain('<p><strong>1. B</strong></p>')
   })
 })

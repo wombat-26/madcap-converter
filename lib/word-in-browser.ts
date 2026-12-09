@@ -114,9 +114,64 @@ function takeDocTitle(html: string): { title: string; html: string } {
   return { title: textOf(m[1]), html: html.replace(m[0], '') }
 }
 
+/**
+ * Documents without heading styles (direct formatting only): a paragraph that is entirely bold
+ * and starts with a chapter number ("1. Parties", "2.3 Fees") becomes a heading of that depth.
+ * Only outside tables, and only when the document has no real headings.
+ */
+export function promoteNumberedHeadings(html: string): string {
+  if (/<h[1-6][\s>]/.test(html)) return html
+  let tables = 0
+  return html.replace(/<(\/?)table\b|<p(?:\s[^>]*)?>\s*<strong>([\s\S]*?)<\/strong>\s*<\/p>/g, (whole, close, inner) => {
+    if (inner === undefined) {
+      tables += close ? -1 : 1
+      return whole
+    }
+    if (tables > 0 || /<(?!\/?(a|span)\b)[^>]+>/.test(inner)) return whole
+    const text = textOf(inner)
+    const m = text.match(/^(\d+(?:\.\d+)*)\.?\s+\S/)
+    if (!m || text.length > 120) return whole
+    const level = Math.min(6, m[1].split('.').length)
+    return `<h${level}>${inner}</h${level}>`
+  })
+}
+
 /** Word's own table of contents (links to _Toc bookmarks): the TOC comes from the topics now. */
 function removeWordToc(html: string): string {
   return html.replace(/<p(?:\s[^>]*)?>\s*<a href="#_Toc[^"]*">[\s\S]*?<\/a>\s*<\/p>/g, '')
+}
+
+// ---------------------------------------------------------------------------
+// Template placeholders ({{ name }}, e.g. docxtpl, Jinja, Mustache) → Flare variables
+
+/** Variable set that holds the placeholders: AsciiDoc {template_name}, Writerside %Template_name%. */
+export const PLACEHOLDER_SET = 'Template'
+
+const PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g
+
+/**
+ * Simple placeholders become <MadCap:variable>; loops, conditions and dotted names
+ * ({% for %}, {{ item.name }}) stay text. Code blocks are left alone.
+ */
+export function placeholderVariables(html: string, names: Set<string>): string {
+  return html
+    .split(/(<pre\b[\s\S]*?<\/pre>|<[^>]+>)/)
+    .map((part) => {
+      if (part.startsWith('<')) return part
+      return part.replace(PLACEHOLDER, (_, name: string) => {
+        names.add(name)
+        return `<MadCap:variable name="${PLACEHOLDER_SET}.${name}" />`
+      })
+    })
+    .join('')
+}
+
+function flvar(names: Iterable<string>): string {
+  const vars = [...names].sort().map((n) => {
+    const value = escapeAttr(`{{${n}}}`)
+    return `  <Variable Name="${n}" EvaluatedDefinition="${value}">${value}</Variable>`
+  })
+  return ['<?xml version="1.0" encoding="utf-8"?>', '<CatapultVariableSet>', ...vars, '</CatapultVariableSet>', ''].join('\n')
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +333,7 @@ async function wordToHtml(file: File, imagePrefix: string): Promise<WordHtml> {
       }),
     },
   )
-  const html = markCodeParagraphs(removeWordToc(result.value))
+  const html = markCodeParagraphs(promoteNumberedHeadings(removeWordToc(result.value)))
   return { html, images, warnings: (result.messages || []).map((m: any) => m.message) }
 }
 
@@ -307,10 +362,12 @@ export async function wordToProjectFiles(
   file: File,
   root: string,
   sub = '',
+  variables?: Set<string>,
 ): Promise<{ files: File[]; paths: string[]; warnings: string[]; topics: number }> {
   const base = file.name.replace(WORD_RX, '')
   const word = await wordToHtml(file, slugify(base))
-  const topics = splitIntoTopics(word.html, base)
+  const fallbackTitle = base.replace(/_+/g, ' ').trim() || base
+  const topics = splitIntoTopics(variables ? placeholderVariables(word.html, variables) : word.html, fallbackTitle)
   const files: File[] = []
   const paths: string[] = []
   for (const t of topics) {
@@ -344,6 +401,7 @@ export async function expandWordFiles(files: File[], paths: string[]): Promise<{
     const outFiles: File[] = []
     const outPaths: string[] = []
     const subs = new Set<string>()
+    const variables = new Set<string>()
     for (const w of words) {
       let sub = ''
       if (words.length > 1) {
@@ -353,9 +411,13 @@ export async function expandWordFiles(files: File[], paths: string[]): Promise<{
         subs.add(sub)
         sub += '/'
       }
-      const res = await wordToProjectFiles(w.file, 'Word/', sub)
+      const res = await wordToProjectFiles(w.file, 'Word/', sub, variables)
       outFiles.push(...res.files)
       outPaths.push(...res.paths)
+    }
+    if (variables.size) {
+      outFiles.push(new File([flvar(variables)], `${PLACEHOLDER_SET}.flvar`, { type: 'application/xml' }))
+      outPaths.push(`Word/Project/VariableSets/${PLACEHOLDER_SET}.flvar`)
     }
     return { files: outFiles, paths: outPaths, converted: words.length }
   }
