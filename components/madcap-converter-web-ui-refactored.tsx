@@ -414,7 +414,7 @@ export default function MadCapConverterWebUI() {
       }
 
       // put the real pictures back in place of the stubs
-      const { zip: blob } = await restoreMedia(await response.blob(), upload.stubs)
+      const { zip: blob, restored } = await restoreMedia(await response.blob(), upload.stubs)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -424,7 +424,21 @@ export default function MadCapConverterWebUI() {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
 
-      // Note: Success will be handled by the progress stream completion event
+      // The ZIP is the result: finish here. Live progress (SSE) may never report completion
+      // on hosted functions, where the progress stream can run on another instance.
+      if (useConversionStore.getState().isProcessing) {
+        success(
+          'Conversion completed',
+          `${upload.textFiles} text files converted${restored ? `, ${restored} pictures added` : ''} – ${outputFolderName}.zip downloaded.`
+        )
+      }
+      setProcessingState({
+        isProcessing: false,
+        sessionId: null,
+        currentFile: null,
+        uploadProgress: 100,
+        completedFiles: files.length
+      })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
       showError('Batch conversion failed', errorMessage)
