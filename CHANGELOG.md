@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
 ### Fixed
+- Name of the batch ZIP follows the selection (until a name is typed): the Word document's name, the Flare
+  project folder (`<folder>-converted`), or `converted-word-documents`.
 - Batch selection: a new folder (project) replaces the previous selection, and anything dropped after a
   project replaces it too; loose files still add up. A Word file dropped after a project no longer converts
   the old project along with it.
