@@ -17,6 +17,17 @@ export interface FolderProcessingResult {
 }
 
 /**
+ * Path of a file inside the dropped/selected folder ("Project/Content/Topic.htm").
+ * Files from a dropped folder have no webkitRelativePath, and some browsers (Safari)
+ * do not let us add it, so the path is also kept here.
+ */
+const relativePaths = new WeakMap<File, string>()
+
+export function relativePathOf(file: File): string {
+  return (file as any).webkitRelativePath || relativePaths.get(file) || file.name
+}
+
+/**
  * Recursively processes a folder entry and returns all files
  */
 async function processEntry(entry: FileSystemEntry, acceptedTypes?: string[]): Promise<ProcessedFile[]> {
@@ -36,6 +47,7 @@ async function processEntry(entry: FileSystemEntry, acceptedTypes?: string[]): P
       // Files from a dropped folder have no webkitRelativePath (only <input webkitdirectory>
       // sets it). Add it, so the folder structure reaches the server.
       const relativePath = entry.fullPath.replace(/^\/+/, '')
+      relativePaths.set(file, relativePath)
       if (!(file as any).webkitRelativePath) {
         try {
           Object.defineProperty(file, 'webkitRelativePath', { value: relativePath, configurable: true })
