@@ -37,6 +37,7 @@ import { useNotificationStore } from '@/stores/useNotificationStore'
 import { ConditionSelectionModal } from '@/components/ConditionSelectionModal'
 import JSZip from 'jszip'
 import { buildUploadBundle, MAX_BUNDLE_BYTES, restoreMedia } from '@/lib/upload-bundle'
+import { relativePathOf } from '@/lib/folder-utils'
 
 export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
@@ -344,7 +345,7 @@ export default function MadCapConverterWebUI() {
       // (hosted functions take only a few MB per request)
       const upload = await buildUploadBundle(
         files,
-        files.map(file => (file as any).webkitRelativePath || file.name),
+        files.map(file => relativePathOf(file)),
       )
       if (upload.bundle.size > MAX_BUNDLE_BYTES) {
         throw new Error(
@@ -476,7 +477,7 @@ export default function MadCapConverterWebUI() {
 
     // Topics without the Flare project files: TOCs, variables and glossaries are missing.
     // A browser cannot reach the parent folder of a dropped folder, so only a hint is possible.
-    const relPaths = newFiles.map(f => ((f as any).webkitRelativePath || f.name) as string)
+    const relPaths = newFiles.map(f => relativePathOf(f))
     const hasTopics = relPaths.some(p => /\.html?$/i.test(p))
     const hasProjectFiles = relPaths.some(p => /\.(fltoc|flvar|flglo|flprj)$/i.test(p))
     if (hasTopics && !hasProjectFiles) {
