@@ -38,6 +38,7 @@ import { ConditionSelectionModal } from '@/components/ConditionSelectionModal'
 import JSZip from 'jszip'
 import { buildUploadBundle, MAX_BUNDLE_BYTES, restoreMedia } from '@/lib/upload-bundle'
 import { relativePathOf } from '@/lib/folder-utils'
+import { expandWordFiles, wordToTopicFiles, WORD_RX } from '@/lib/word-in-browser'
 
 export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
@@ -130,9 +131,59 @@ export default function MadCapConverterWebUI() {
     }
   }
 
+  /**
+   * Word: HTML and pictures are made here in the browser, only the text goes to the
+   * server (as for project folders); the result is a ZIP with the pictures in images/.
+   */
+  const convertWordFile = async (file: File) => {
+    const base = file.name.replace(WORD_RX, '')
+    try {
+      info('Converting Word document', file.name)
+      const word = await wordToTopicFiles(file)
+      const upload = await buildUploadBundle(word.files, word.paths)
+      if (upload.bundle.size > MAX_BUNDLE_BYTES) {
+        throw new Error(`The text of ${file.name} is too large for the server (${(upload.bundle.size / 1048576).toFixed(1)} MB).`)
+      }
+      const formData = new FormData()
+      formData.append('bundle', upload.bundle, 'upload.zip')
+      formData.append('format', format)
+      formData.append('options', JSON.stringify({ ...options, copyImages: true }))
+      let response: Response
+      try {
+        response = await fetch('/api/batch-convert', { method: 'POST', body: formData })
+      } catch {
+        throw new Error('The server did not answer.')
+      }
+      if (!response.ok) {
+        const text = await response.text()
+        let message = `HTTP ${response.status}`
+        try { message = JSON.parse(text).error || message } catch { if (text) message += `: ${text.slice(0, 200)}` }
+        throw new Error(message)
+      }
+      const { zip, restored } = await restoreMedia(await response.blob(), upload.stubs)
+      const url = URL.createObjectURL(zip)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${base}.zip`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      success('Conversion successful', `${file.name} converted${restored ? ` with ${restored} pictures` : ''} – ${base}.zip downloaded.`)
+      if (word.warnings.length) console.warn('Word conversion notes:', word.warnings)
+    } catch (error) {
+      showError('Conversion failed', error instanceof Error ? error.message : 'Unknown error occurred')
+    }
+  }
+
   const convertSingleFile = async () => {
     if (!singleFile[0]) {
       warning('No file selected', 'Please select a file to convert.')
+      return
+    }
+
+    if (WORD_RX.test(singleFile[0].name)) {
+      await convertWordFile(singleFile[0])
       return
     }
 
@@ -343,10 +394,9 @@ export default function MadCapConverterWebUI() {
 
       // text files + picture stubs as one compressed bundle; pictures stay in the browser
       // (hosted functions take only a few MB per request)
-      const upload = await buildUploadBundle(
-        files,
-        files.map(file => relativePathOf(file)),
-      )
+      // Word documents become HTML + pictures here in the browser
+      const expanded = await expandWordFiles(files, files.map(file => relativePathOf(file)))
+      const upload = await buildUploadBundle(expanded.files, expanded.paths)
       if (upload.bundle.size > MAX_BUNDLE_BYTES) {
         throw new Error(
           `The project's text files are ${(upload.bundle.size / 1048576).toFixed(1)} MB compressed, more than the server accepts ` +
@@ -631,7 +681,7 @@ export default function MadCapConverterWebUI() {
                   handleBatchFilesChange(folderFiles)
                   info('Folder moved to Batch Conversion', `${folderFiles.length} files from the dropped folder are ready for batch conversion.`)
                 }}
-                accept=".html,.htm,.docx,.doc,.flsnp"
+                accept=".html,.htm,.docx,.flsnp"
                 hint="Supported: HTML, HTM, DOCX, DOC, FLSNP"
               />
               
@@ -718,7 +768,7 @@ export default function MadCapConverterWebUI() {
                 onFilesChange={handleBatchFilesChange}
                 multiple
                 isFolder
-                accept=".html,.htm,.docx,.doc,.flsnp"
+                accept=".html,.htm,.docx,.flsnp"
                 hint="Select entire MadCap project folder or multiple files"
               />
               
