@@ -155,6 +155,7 @@ export class BatchService {
     const rep = convertProject(inputDir, outputDir, {
       excludeConditions: options.excludeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
+      collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
       copyResources: options.copyImages !== false,
       // the web UI's "copy images" copies the complete image folders, used or not
       copyAllMedia: options.copyImages !== false,
