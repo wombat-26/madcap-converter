@@ -36,6 +36,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useNotificationStore } from '@/stores/useNotificationStore'
 import { ConditionSelectionModal } from '@/components/ConditionSelectionModal'
 import JSZip from 'jszip'
+import { buildUploadBundle, MAX_BUNDLE_BYTES, restoreMedia } from '@/lib/upload-bundle'
 
 export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
@@ -168,7 +169,7 @@ export default function MadCapConverterWebUI() {
         const varUrl = URL.createObjectURL(varBlob)
         const varA = document.createElement('a')
         varA.href = varUrl
-        varA.download = 'variables.' + (options.variableOptions?.variableFormat === 'adoc' ? 'adoc' : 'list')
+        varA.download = format === 'writerside-markdown' ? 'v.list' : '_variables.adoc'
         document.body.appendChild(varA)
         varA.click()
         document.body.removeChild(varA)
@@ -339,8 +340,21 @@ export default function MadCapConverterWebUI() {
 
       info('Starting conversion', `Converting ${files.length} files...`)
 
+      // text files + picture stubs as one compressed bundle; pictures stay in the browser
+      // (hosted functions take only a few MB per request)
+      const upload = await buildUploadBundle(
+        files,
+        files.map(file => (file as any).webkitRelativePath || file.name),
+      )
+      if (upload.bundle.size > MAX_BUNDLE_BYTES) {
+        throw new Error(
+          `The project's text files are ${(upload.bundle.size / 1048576).toFixed(1)} MB compressed, more than the server accepts ` +
+          `(${(MAX_BUNDLE_BYTES / 1048576).toFixed(1)} MB). Convert it locally (npm run dev) or with the CLI: ` +
+          `npx tsx src/flare2adoc/cli.ts <project> <out>`
+        )
+      }
       const formData = new FormData()
-      files.forEach(file => formData.append('files', file))
+      formData.append('bundle', upload.bundle, 'upload.zip')
       formData.append('format', format)
       formData.append('sessionId', newSessionId) // Pass session ID to API
       formData.append('options', JSON.stringify({
@@ -353,14 +367,26 @@ export default function MadCapConverterWebUI() {
         includeConditions: selectedIncludeConditions,
       }))
 
-      const response = await fetch('/api/batch-convert', {
-        method: 'POST',
-        body: formData,
-      })
+      console.log(`📦 Upload bundle: ${upload.textFiles} text files, ${upload.mediaFiles} media stubs, ${(upload.bundle.size / 1048576).toFixed(2)} MB`)
+      let response: Response
+      try {
+        response = await fetch('/api/batch-convert', {
+          method: 'POST',
+          body: formData,
+        })
+      } catch (networkError) {
+        // the browser only says "Load failed" / "Failed to fetch" when the server drops the request
+        throw new Error(
+          `The server did not answer (upload ${(upload.bundle.size / 1048576).toFixed(1)} MB, ${upload.textFiles} text files). ` +
+          `Hosted functions stop at about 4.5 MB and 60 s; drop the project folder without Output, or convert locally.`
+        )
+      }
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Batch conversion failed')
+        const text = await response.text()
+        let message = `HTTP ${response.status}`
+        try { message = JSON.parse(text).error || message } catch { if (text) message += `: ${text.slice(0, 200)}` }
+        throw new Error(message)
       }
 
       // Check for preflight warnings in headers
@@ -387,7 +413,8 @@ export default function MadCapConverterWebUI() {
         }
       }
 
-      const blob = await response.blob()
+      // put the real pictures back in place of the stubs
+      const { zip: blob } = await restoreMedia(await response.blob(), upload.stubs)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -570,6 +597,11 @@ export default function MadCapConverterWebUI() {
                 description="Convert a single HTML, HTM, DOCX, or MadCap file"
                 files={singleFile}
                 onFilesChange={setSingleFile}
+                onFolderDrop={(folderFiles) => {
+                  setActiveTab('batch')
+                  handleBatchFilesChange(folderFiles)
+                  info('Folder moved to Batch Conversion', `${folderFiles.length} files from the dropped folder are ready for batch conversion.`)
+                }}
                 accept=".html,.htm,.docx,.doc,.flsnp"
                 hint="Supported: HTML, HTM, DOCX, DOC, FLSNP"
               />

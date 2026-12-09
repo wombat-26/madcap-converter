@@ -32,47 +32,30 @@ npm audit fix --force # Security fixes
 
 ### Core Conversion Flow
 ```
-Input → MadCapPreprocessor → Format-Specific Converter → Post-Processing → Output
+Flare project / topic (.htm) ─┐
+Word (.docx) → mammoth → HTML ┴→ src/flare2adoc (preprocess → rules → AsciiDoc or Writerside writer) → output
 ```
+There is one conversion pipeline; the old converters (`src/core/converters`, MadCapPreprocessor,
+WritersideMarkdownConverter …) were removed in December 2026.
 
 ### Key Services and Their Responsibilities
 
 **DocumentService** (`src/core/services/document-service.ts`)
-- Main orchestrator for single file conversions
-- Routes to appropriate converter based on format
-- Handles file I/O and error recovery
+- Single files: `.htm/.html` → flare2adoc (`convertTopicFile` / `convertTopicFileToWriterside`),
+  `.docx` → mammoth (pictures to `images/`) → the same pipeline; `convertString` for pasted HTML
 
-**BatchService** (`src/core/services/batch-service.ts`)  
-- Manages folder/batch conversions with progress tracking
-- Two paths: Regular conversion and TOC-based conversion
-- Handles resource copying (images, snippets, variables)
-- **Critical**: Progress calculation must exclude .flsnp files from total count
+**BatchService** (`src/core/services/batch-service.ts`)
+- Folders/projects: `convertProject` (AsciiDoc) or `convertProjectToWriterside` (Writerside module),
+  plus `.docx` files in the folder; progress via `onProgress`
 
-**MadCapPreprocessor** (`src/core/services/madcap-preprocessor.ts`)
-- Processes MadCap-specific elements before conversion
-- Resolves snippets, variables, and cross-references
-- **Known Issue**: Complex nested HTML in snippets can cause stack overflow
+**flare2adoc** (`src/flare2adoc/`) – the pipeline
+- `preprocess.ts`: conditions, absolute URLs, snippets, one `<pre>` per line joined; `rules.ts`: Flare
+  rules shared by both writers; `converter.ts`: AsciiDoc writer; `writerside.ts`: Writerside writer;
+  `index.ts` / `writerside-project.ts`: project batch, resources, variables, TOCs → books / instances
+- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--collapsible] [--validate]`
+- Tests: `tests/flare2adoc.test.ts`, `tests/flare2adoc-writerside.test.ts` (fixture `tests/fixtures/flare2adoc-project`)
 
-### Converter Classes
-
-**EnhancedAsciiDocConverter** (`src/core/converters/asciidoc-converter.ts`)
-- Rule-based HTML to AsciiDoc conversion
-- Handles lists, tables, images, and special MadCap elements
-- Generates glossary from .flglo files
-
-**WritersideMarkdownConverter** (`src/core/converters/writerside-markdown-converter.ts`)
-- CommonMark 0.31.2 compliant output
-- Optimized for JetBrains Writerside
-
-**flare2adoc** (`src/flare2adoc/`) – the AsciiDoc pipeline
-- Used for every `format: 'asciidoc'` conversion (DocumentService and BatchService route to it;
-  pass `legacyAsciidoc: true` to reach the old converters)
-- `preprocess.ts`: conditions, absolute URLs, snippet resolution; `converter.ts`: DOM → AsciiDoc
-  (malformed Flare lists, admonition labels, dropdowns → headings or `--collapsible`, tables, code,
-  image sizes from the project CSS); `index.ts`: project batch, resources, `_variables.adoc`,
-  one `book-*.adoc` per TOC
-- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--exclude Set.Tag] [--collapsible] [--validate]`
-- Tests: `tests/flare2adoc.test.ts` (fixture project in `tests/fixtures/flare2adoc-project`)
+**ConditionAnalyzer** (`src/core/services/condition-analyzer.ts`) – conditions found in an upload (condition dialog)
 
 ### Progress Tracking System
 
@@ -88,21 +71,10 @@ Input → MadCapPreprocessor → Format-Specific Converter → Post-Processing �
 ## Critical Implementation Details
 
 ### File Type Support
-- **Convertible**: .html, .htm, .docx, .doc, .xml
-- **Resources**: .flsnp (snippets), .flvar (variables), .flglo (glossary), .fltoc (TOC)
-- **Excluded from conversion count**: .flsnp files (processed inline)
-
-### Variable Extraction
-When extracting variables, the `variableFormat` must be set:
-- AsciiDoc: `'adoc'`
-- Writerside: `'writerside'`
-
-### Resource Discovery Paths
-Images are searched in these locations:
-1. `Content/Images/`
-2. `Content/Resources/Images/`
-3. `Resources/Images/`
-4. `Resources/Multimedia/`
+- **Convertible**: .htm, .html (Flare topics, plain HTML), .docx
+- **Resources**: .flsnp (snippets), .flvar (variables), .flglo (glossary), .fltoc (TOC), .css (image sizes)
+- Variables: AsciiDoc `_variables.adoc` (`{set_name}`), Writerside `v.list` (`%Set_Name%`)
+- Images are referenced where the topic points; *copy images* copies the complete media folders of `Content/`
 
 ### API Request Format
 Batch conversion with all options:
@@ -142,14 +114,15 @@ curl -F "files=@file1.html" -F "files=@file2.html" -F "format=asciidoc" \
   -F "options={\"copyImages\":true}" http://localhost:3000/api/batch-convert
 ```
 
-### Debugging Progress Issues
-1. Check server logs for "BatchService TOC" entries
-2. Verify file count analysis shows correct convertible vs total files
-3. Look for progress percentage calculations in logs
+### Checking a Real Project
+```bash
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --validate      # AsciiDoc, Asciidoctor messages
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside  # Writerside module
+```
 
 ## TypeScript Configuration
 
-- **ES Modules**: All imports must use `.js` extension
+- **Imports without extension** in code reached by Next.js (webpack does not map `.js` → `.ts`)
 - **Path Aliases**: `@/` maps to project root
 - **Strict Mode**: Enabled - handle all nullable types
 - **Target**: ES2022 with ESNext module resolution
@@ -158,8 +131,8 @@ curl -F "files=@file1.html" -F "files=@file2.html" -F "format=asciidoc" \
 
 - **API Tests**: Test REST endpoints with real file conversions
 - **Component Tests**: React component behavior with jsdom
-- **Core Tests**: Converter logic and service functionality
-- **E2E Tests**: Full user workflows with Playwright
+- **Core Tests**: flare2adoc pipeline and services (`tests/e2e` is left to Playwright)
+- **E2E Tests**: Full user workflows with Playwright (`npm run test:e2e`)
 
 ## Recent Critical Fixes
 

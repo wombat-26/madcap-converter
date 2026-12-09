@@ -73,8 +73,23 @@ export async function POST(request: NextRequest) {
     let files: File[];
     let paths: string[];
     try {
-      files = formData.getAll('files') as File[];
-      paths = formData.getAll('paths') as string[];
+      const bundle = formData.get('bundle');
+      if (bundle && typeof bundle !== 'string') {
+        // one compressed bundle from the web UI: text files + picture stubs (lib/upload-bundle.ts)
+        const JSZip = (await import('jszip')).default;
+        const zip = await JSZip.loadAsync(Buffer.from(await bundle.arrayBuffer()));
+        files = [];
+        paths = [];
+        for (const entry of Object.values(zip.files)) {
+          if (entry.dir) continue;
+          const name = entry.name.split('/').pop() || entry.name;
+          files.push(new File([await entry.async('arraybuffer')], name));
+          paths.push(entry.name);
+        }
+      } else {
+        files = formData.getAll('files') as File[];
+        paths = formData.getAll('paths') as string[];
+      }
       
       console.log(`📁 Found ${files.length} files and ${paths.length} paths in FormData`);
       
