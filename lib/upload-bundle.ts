@@ -54,7 +54,25 @@ function stubBytes(id: string, size: { width: number; height: number } | null): 
   return out
 }
 
-export async function buildUploadBundle(files: File[], paths: string[]): Promise<UploadBundle> {
+/** Folders the server ignores anyway (Flare output, analyzer caches, backups, VCS). */
+const SKIP_DIR_RX = /(^|\/)(output|targetoutput|temporary|automerge|backup|analyzer|filesync|\.git|\.svn|node_modules|__macosx)(\/|$)/i
+
+/** Leaves out what the converter never reads, so the bundle stays small. */
+export function uploadableFiles(files: File[], paths: string[]): { files: File[]; paths: string[]; skipped: number } {
+  const out = { files: [] as File[], paths: [] as string[], skipped: 0 }
+  files.forEach((f, i) => {
+    const p = paths[i] || f.name
+    if (SKIP_DIR_RX.test(p) || /(^|\/)(\.DS_Store|Thumbs\.db)$/i.test(p)) out.skipped++
+    else {
+      out.files.push(f)
+      out.paths.push(p)
+    }
+  })
+  return out
+}
+
+export async function buildUploadBundle(allFiles: File[], allPaths: string[]): Promise<UploadBundle> {
+  const { files, paths } = uploadableFiles(allFiles, allPaths)
   const zip = new JSZip()
   const stubs = new Map<string, File>()
   let textFiles = 0
