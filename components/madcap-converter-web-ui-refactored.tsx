@@ -36,6 +36,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useNotificationStore } from '@/stores/useNotificationStore'
 import { ConditionSelectionModal } from '@/components/ConditionSelectionModal'
 import JSZip from 'jszip'
+import { buildUploadBundle, MAX_BUNDLE_BYTES, restoreMedia } from '@/lib/upload-bundle'
 
 export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
@@ -339,12 +340,21 @@ export default function MadCapConverterWebUI() {
 
       info('Starting conversion', `Converting ${files.length} files...`)
 
+      // text files + picture stubs as one compressed bundle; pictures stay in the browser
+      // (hosted functions take only a few MB per request)
+      const upload = await buildUploadBundle(
+        files,
+        files.map(file => (file as any).webkitRelativePath || file.name),
+      )
+      if (upload.bundle.size > MAX_BUNDLE_BYTES) {
+        throw new Error(
+          `The project's text files are ${(upload.bundle.size / 1048576).toFixed(1)} MB compressed, more than the server accepts ` +
+          `(${(MAX_BUNDLE_BYTES / 1048576).toFixed(1)} MB). Convert it locally (npm run dev) or with the CLI: ` +
+          `npx tsx src/flare2adoc/cli.ts <project> <out>`
+        )
+      }
       const formData = new FormData()
-      files.forEach(file => {
-        formData.append('files', file)
-        // relative path inside the dropped/selected folder, so the server keeps the structure
-        formData.append('paths', (file as any).webkitRelativePath || file.name)
-      })
+      formData.append('bundle', upload.bundle, 'upload.zip')
       formData.append('format', format)
       formData.append('sessionId', newSessionId) // Pass session ID to API
       formData.append('options', JSON.stringify({
@@ -391,7 +401,8 @@ export default function MadCapConverterWebUI() {
         }
       }
 
-      const blob = await response.blob()
+      // put the real pictures back in place of the stubs
+      const { zip: blob } = await restoreMedia(await response.blob(), upload.stubs)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
