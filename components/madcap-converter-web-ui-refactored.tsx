@@ -37,6 +37,7 @@ import { useNotificationStore } from '@/stores/useNotificationStore'
 import { ConditionSelectionModal } from '@/components/ConditionSelectionModal'
 import JSZip from 'jszip'
 import { buildUploadBundle, MAX_BUNDLE_BYTES, restoreMedia } from '@/lib/upload-bundle'
+import { relativePathOf } from '@/lib/folder-utils'
 
 export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
@@ -344,7 +345,7 @@ export default function MadCapConverterWebUI() {
       // (hosted functions take only a few MB per request)
       const upload = await buildUploadBundle(
         files,
-        files.map(file => (file as any).webkitRelativePath || file.name),
+        files.map(file => relativePathOf(file)),
       )
       if (upload.bundle.size > MAX_BUNDLE_BYTES) {
         throw new Error(
@@ -414,7 +415,7 @@ export default function MadCapConverterWebUI() {
       }
 
       // put the real pictures back in place of the stubs
-      const { zip: blob } = await restoreMedia(await response.blob(), upload.stubs)
+      const { zip: blob, restored } = await restoreMedia(await response.blob(), upload.stubs)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -424,7 +425,21 @@ export default function MadCapConverterWebUI() {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
 
-      // Note: Success will be handled by the progress stream completion event
+      // The ZIP is the result: finish here. Live progress (SSE) may never report completion
+      // on hosted functions, where the progress stream can run on another instance.
+      if (useConversionStore.getState().isProcessing) {
+        success(
+          'Conversion completed',
+          `${upload.textFiles} text files converted${restored ? `, ${restored} pictures added` : ''} – ${outputFolderName}.zip downloaded.`
+        )
+      }
+      setProcessingState({
+        isProcessing: false,
+        sessionId: null,
+        currentFile: null,
+        uploadProgress: 100,
+        completedFiles: files.length
+      })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
       showError('Batch conversion failed', errorMessage)
@@ -458,6 +473,20 @@ export default function MadCapConverterWebUI() {
     
     if (newFiles.length === 0) {
       return
+    }
+
+    // Topics without the Flare project files: TOCs, variables and glossaries are missing.
+    // A browser cannot reach the parent folder of a dropped folder, so only a hint is possible.
+    const relPaths = newFiles.map(f => relativePathOf(f))
+    const hasTopics = relPaths.some(p => /\.html?$/i.test(p))
+    const hasProjectFiles = relPaths.some(p => /\.(fltoc|flvar|flglo|flprj)$/i.test(p))
+    if (hasTopics && !hasProjectFiles) {
+      warning(
+        'Project folder missing',
+        'Only topics were dropped (e.g. the Content folder). Without the Project folder there are no books per TOC, ' +
+          'no variable values and no glossary. Drop the whole Flare project folder (with Content and Project) instead.',
+        15000
+      )
     }
     
     // Debug: Log file details
