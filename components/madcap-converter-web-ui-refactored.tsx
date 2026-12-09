@@ -44,6 +44,8 @@ export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
   const [activeTab, setActiveTab] = useState('batch')
   const [outputFolderName, setOutputFolderName] = useState('converted-madcap-project')
+  // false until the user types a name: then the name follows the selection
+  const [outputNameEdited, setOutputNameEdited] = useState(false)
   const [supportsFileSystemAccess, setSupportsFileSystemAccess] = useState(false)
   const [selectedOutputDir, setSelectedOutputDir] = useState<FileSystemDirectoryHandle | null>(null)
   const [showPrototypeNotice, setShowPrototypeNotice] = useState(true)
@@ -289,6 +291,19 @@ export default function MadCapConverterWebUI() {
     }
   }
 
+  /** Name of the result ZIP: Word document name, Flare project folder, or a generic name. */
+  const archiveNameFor = (selected: File[]): string => {
+    const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim()
+    if (selected.length === 0) return 'converted-madcap-project'
+    const words = selected.filter(f => WORD_RX.test(f.name))
+    if (words.length === selected.length) {
+      return words.length === 1 ? clean(words[0].name.replace(WORD_RX, '')) : 'converted-word-documents'
+    }
+    const tops = new Set(selected.map(f => relativePathOf(f)).filter(p => p.includes('/')).map(p => p.split('/')[0]))
+    if (tops.size === 1) return `${clean([...tops][0])}-converted`
+    return 'converted-madcap-project'
+  }
+
   const convertBatchFiles = async () => {
     if (files.length === 0) {
       warning('No files selected', 'Please select files to convert.')
@@ -469,7 +484,7 @@ export default function MadCapConverterWebUI() {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `${outputFolderName}.zip`
+      a.download = `${outputFolderName.trim() || archiveNameFor(files)}.zip`
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
@@ -480,7 +495,7 @@ export default function MadCapConverterWebUI() {
       if (useConversionStore.getState().isProcessing) {
         success(
           'Conversion completed',
-          `${upload.textFiles} text files converted${restored ? `, ${restored} pictures added` : ''} – ${outputFolderName}.zip downloaded.`
+          `${upload.textFiles} text files converted${restored ? `, ${restored} pictures added` : ''} – ${outputFolderName.trim() || archiveNameFor(files)}.zip downloaded.`
         )
       }
       setProcessingState({
@@ -520,6 +535,7 @@ export default function MadCapConverterWebUI() {
   const handleBatchFilesChange = async (newFiles: File[]) => {
     console.log('handleBatchFilesChange called with', newFiles.length, 'files')
     setFiles(newFiles)
+    if (!outputNameEdited) setOutputFolderName(archiveNameFor(newFiles))
     
     if (newFiles.length === 0) {
       return
@@ -754,7 +770,10 @@ export default function MadCapConverterWebUI() {
                     <Input
                       id="output-folder"
                       value={outputFolderName}
-                      onChange={(e) => setOutputFolderName(e.target.value)}
+                      onChange={(e) => {
+                        setOutputFolderName(e.target.value)
+                        setOutputNameEdited(e.target.value.trim() !== '')
+                      }}
                       placeholder="converted-madcap-project"
                     />
                   </div>
