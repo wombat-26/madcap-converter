@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
   build, `lib/word-in-browser.ts`); only the text goes to the server (upload bundle), so large Word files with
   pictures also convert on Netlify. Single Word files download as a ZIP with `images/`.
+- **Word chapters become topics**: a Word upload becomes a small Flare project – one topic per chapter
+  (the two highest heading levels, headings shifted so each topic starts with its title), a TOC with the
+  chapter hierarchy (AsciiDoc book, Writerside instance tree), bookmark links pointing to the right topic,
+  Word's own table of contents removed, the "Title" paragraph as document title.
+- **API calls as code in Word**: normal paragraphs that are a request path, a URL with a path, a method
+  line (`GET /…`), a command (`curl …`) or a JSON/XML payload become code blocks (JSON indented).
 - **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
