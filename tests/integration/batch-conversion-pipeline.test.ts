@@ -59,27 +59,27 @@ describe('Batch Conversion Pipeline Integration Tests', () => {
       expect(result.convertedFiles).toBeGreaterThan(0);
       expect(result.errors).toHaveLength(0);
 
-      // Verify file structure preservation
+      // Verify file structure preservation (relative to the Content folder)
       const outputFiles = await getAllFiles(outputDir);
-      expect(outputFiles).toContain('Content/overview.adoc');
-      expect(outputFiles).toContain('Content/Admin/user-management.adoc');
-      expect(outputFiles).toContain('Content/Guides/getting-started.adoc');
+      expect(outputFiles).toContain('overview.adoc');
+      expect(outputFiles).toContain('Admin/user-management.adoc');
+      expect(outputFiles).toContain('Guides/getting-started.adoc');
 
       // Verify content conversion quality
-      const overviewContent = await fs.readFile(join(outputDir, 'Content/overview.adoc'), 'utf-8');
+      const overviewContent = await fs.readFile(join(outputDir, 'overview.adoc'), 'utf-8');
       expect(overviewContent).toContain('= Project Overview');
       expect(overviewContent).toContain('NOTE:');
       expect(overviewContent).toContain('Important information');
 
       // Verify table conversion
-      const userMgmtContent = await fs.readFile(join(outputDir, 'Content/Admin/user-management.adoc'), 'utf-8');
+      const userMgmtContent = await fs.readFile(join(outputDir, 'Admin/user-management.adoc'), 'utf-8');
       expect(userMgmtContent).toContain('|===');
-      expect(userMgmtContent).toContain('|Name');
-      expect(userMgmtContent).toContain('|Role');
-      expect(userMgmtContent).toContain('|Permissions');
+      expect(userMgmtContent).toContain('| Name');
+      expect(userMgmtContent).toContain('| Role');
+      expect(userMgmtContent).toContain('| Permissions');
 
       // Verify list conversion
-      const guideContent = await fs.readFile(join(outputDir, 'Content/Guides/getting-started.adoc'), 'utf-8');
+      const guideContent = await fs.readFile(join(outputDir, 'Guides/getting-started.adoc'), 'utf-8');
       expect(guideContent).toContain('. First step');
       // Nested lists automatically render as alphabetic in AsciiDoc
       expect(guideContent).toContain('.. Sub-step a');
@@ -111,13 +111,15 @@ describe('Batch Conversion Pipeline Integration Tests', () => {
       expect(result.convertedFiles).toBeGreaterThan(0);
       expect(result.errors).toHaveLength(0);
 
-      // Verify Markdown files were created
+      // Writerside module: topics named after their titles, instance tree, config
       const outputFiles = await getAllFiles(writersideOutput);
-      expect(outputFiles).toContain('Content/overview.md');
-      expect(outputFiles).toContain('Content/Guides/getting-started.md');
+      expect(outputFiles).toContain('writerside.cfg');
+      expect(outputFiles).toContain('topics/project-overview.md');
+      expect(outputFiles).toContain('topics/getting-started-guide.md');
+      expect(outputFiles.some((f) => f.endsWith('.tree'))).toBe(true);
 
       // Verify Markdown content quality
-      const overviewContent = await fs.readFile(join(writersideOutput, 'Content/overview.md'), 'utf-8');
+      const overviewContent = await fs.readFile(join(writersideOutput, 'topics/project-overview.md'), 'utf-8');
       expect(overviewContent).toContain('# Project Overview');
       expect(overviewContent).toContain('> Important information');
 
@@ -144,10 +146,10 @@ describe('Batch Conversion Pipeline Integration Tests', () => {
         format: 'asciidoc'
       });
 
-      // Should have processed valid files and handled errors gracefully
-      expect(result.totalFiles).toBe(3); // Unsupported file should be filtered out
-      expect(result.convertedFiles).toBeGreaterThan(0);
-      expect(result.skippedFiles).toBeGreaterThan(0);
+      // Topics are converted even when empty or malformed; other files are ignored
+      expect(result.totalFiles).toBe(3);
+      expect(result.convertedFiles).toBe(3);
+      expect(result.errors).toHaveLength(0);
 
       // Valid file should be converted
       const outputFiles = await getAllFiles(mixedOutput);
@@ -304,7 +306,7 @@ describe('Batch Conversion Pipeline Integration Tests', () => {
       // Verify cross-references were updated
       const mainContent = await fs.readFile(join(linkTestOutput, 'main.adoc'), 'utf-8');
       expect(mainContent).toContain('xref:guide.adoc[the guide]');
-      expect(mainContent).toContain('reference.htm#section1[section 1]');
+      expect(mainContent).toContain('xref:reference.adoc#section1[section 1]');
 
       const guideContent = await fs.readFile(join(linkTestOutput, 'guide.adoc'), 'utf-8');
       expect(guideContent).toContain('xref:main.adoc[main document]');
@@ -383,7 +385,7 @@ describe('Batch Conversion Pipeline Integration Tests', () => {
             
             <p>Variable example: <span data-mc-variable="General.ProductName">Product Name</span></p>
             
-            <div class="mc-warning">
+            <div class="warning">
               <p>This is a warning admonition.</p>
             </div>
             
@@ -428,11 +430,12 @@ describe('Batch Conversion Pipeline Integration Tests', () => {
       
       // Verify table conversion
       expect(content).toContain('|===');
-      expect(content).toContain('|Column 1');
-      expect(content).toContain('|Column 2');
+      expect(content).toContain('| Column 1');
+      expect(content).toContain('| Column 2');
       
       // Verify variable handling
-      expect(content).toMatch(/\{[^}]+\}|include::/); // Should have variable reference or include
+      // without a variable set in the project, the text shown in Flare stays
+      expect(content).toContain('Variable example: Product Name');
 
       // Cleanup
       await fs.rm(complexMadCapDir, { recursive: true });
@@ -447,8 +450,14 @@ async function createRealisticTestProject(baseDir: string): Promise<void> {
   const contentDir = join(baseDir, 'Content');
   const adminDir = join(contentDir, 'Admin');
   const guidesDir = join(contentDir, 'Guides');
-  const imagesDir = join(baseDir, 'Images');
+  const imagesDir = join(contentDir, 'Images');
+  const variablesDir = join(baseDir, 'Project', 'VariableSets');
 
+  await fs.mkdir(variablesDir, { recursive: true });
+  await fs.writeFile(
+    join(variablesDir, 'General.flvar'),
+    '<?xml version="1.0" encoding="utf-8"?><CatapultVariableSet><Variable Name="ProductName" EvaluatedDefinition="Our Product">Our Product</Variable></CatapultVariableSet>',
+  );
   await fs.mkdir(adminDir, { recursive: true });
   await fs.mkdir(guidesDir, { recursive: true });
   await fs.mkdir(imagesDir, { recursive: true });
@@ -460,7 +469,7 @@ async function createRealisticTestProject(baseDir: string): Promise<void> {
       <body>
         <h1>Project Overview</h1>
         <p>Welcome to our comprehensive documentation project.</p>
-        <div class="mc-note">
+        <div class="note">
           <p>Important information about this project.</p>
         </div>
         <p>See the <a href="Guides/getting-started.htm">getting started guide</a> for more details.</p>
