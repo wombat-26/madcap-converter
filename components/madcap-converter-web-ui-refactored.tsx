@@ -367,14 +367,26 @@ export default function MadCapConverterWebUI() {
         includeConditions: selectedIncludeConditions,
       }))
 
-      const response = await fetch('/api/batch-convert', {
-        method: 'POST',
-        body: formData,
-      })
+      console.log(`📦 Upload bundle: ${upload.textFiles} text files, ${upload.mediaFiles} media stubs, ${(upload.bundle.size / 1048576).toFixed(2)} MB`)
+      let response: Response
+      try {
+        response = await fetch('/api/batch-convert', {
+          method: 'POST',
+          body: formData,
+        })
+      } catch (networkError) {
+        // the browser only says "Load failed" / "Failed to fetch" when the server drops the request
+        throw new Error(
+          `The server did not answer (upload ${(upload.bundle.size / 1048576).toFixed(1)} MB, ${upload.textFiles} text files). ` +
+          `Hosted functions stop at about 4.5 MB and 60 s; drop the project folder without Output, or convert locally.`
+        )
+      }
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Batch conversion failed')
+        const text = await response.text()
+        let message = `HTTP ${response.status}`
+        try { message = JSON.parse(text).error || message } catch { if (text) message += `: ${text.slice(0, 200)}` }
+        throw new Error(message)
       }
 
       // Check for preflight warnings in headers
