@@ -116,7 +116,7 @@ export async function POST(request: NextRequest) {
     });
     
   } catch (error) {
-    console.error('Condition analysis failed:', error);
+    console.error('Condition analysis failed:', error instanceof Error ? error.message : String(error));
     
     if (error instanceof z.ZodError) {
       const firstError = error.errors[0];
