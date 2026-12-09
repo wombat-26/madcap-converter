@@ -11,6 +11,8 @@ export interface ConversionOptions {
   
   // AsciiDoc options
   asciidocOptions?: {
+    /** dropdowns as collapsible blocks instead of headings (default false) */
+    useCollapsibleBlocks?: boolean
     includeChapter?: boolean
     enableValidation?: boolean
     validationStrictness?: 'strict' | 'normal' | 'lenient'
