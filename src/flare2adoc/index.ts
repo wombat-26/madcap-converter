@@ -12,6 +12,7 @@ import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './conv
 import { anchorTexts, clearCache, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
 import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
 import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
+import { walkMedia, walkTopics } from './files';
 
 export { FlareAsciiDocConverter } from './converter';
 
@@ -21,6 +22,15 @@ export interface GlossaryFileOptions {
   title?: string;
 }
 export { loadProject, findProjectRoot } from './project';
+export {
+  convertProjectToWriterside,
+  convertTopicFileToWriterside,
+  convertTopicHtmlToWriterside,
+  renderVList,
+  type WritersideProjectOptions,
+  type WritersideReport,
+  type WritersideTopicResult,
+} from './writerside-project';
 
 export interface Flare2AdocOptions {
   /** Condition tags to exclude, e.g. ["Status.XX Deprecated"]. */
@@ -74,35 +84,6 @@ function topicIdFor(project: FlareProject, abs: string): string {
 }
 
 
-function walkTopics(dir: string, skip: Set<string>, root: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    if (name.startsWith('.')) continue;
-    const p = join(dir, name);
-    const st = statSync(p);
-    if (st.isDirectory()) {
-      if (dir === root && skip.has(name)) continue;
-      walkTopics(p, skip, root, out);
-    } else if (isTopicFile(p)) out.push(nfc(p));
-  }
-  return out.sort((a, b) => a.localeCompare(b));
-}
-
-const MEDIA_RX = /\.(png|jpe?g|gif|svgz?|webp|bmp|tiff?|ico|mp4|webm|ogg|ogv|mov|m4v|mp3|wav)$/i;
-
-/** All image/media files below `dir`; top-level folders in `skip` other than Resources are left out. */
-function walkMedia(dir: string, skip: Set<string>, root: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    if (name.startsWith('.')) continue;
-    const p = join(dir, name);
-    const st = statSync(p);
-    if (st.isDirectory()) {
-      if (dir === root && skip.has(name) && name !== 'Resources') continue;
-      walkMedia(p, skip, root, out);
-    } else if (MEDIA_RX.test(name)) out.push(p);
-  }
-  return out;
-}
-
 function variablesFile(vars: Map<string, string>): string {
   const lines = ['// Flare variables (generated)', ''];
   const seen = new Set<string>();
@@ -110,7 +91,8 @@ function variablesFile(vars: Map<string, string>): string {
     const attr = attrNameFor(name);
     if (seen.has(attr)) continue;
     seen.add(attr);
-    lines.push(`:${attr}: ${value.replace(/\r?\n/g, ' ').trim()}`);
+    // "{EN}" or "{items}" in a value is text, not an attribute reference
+    lines.push(`:${attr}: ${value.replace(/\r?\n/g, ' ').trim().replace(/\{(?=[\p{L}\p{N}_-]+\})/gu, '\\{')}`);
   }
   return lines.join('\n') + '\n';
 }

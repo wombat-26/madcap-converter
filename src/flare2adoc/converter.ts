@@ -28,6 +28,20 @@ import {
   styleProp,
 } from './util';
 import { isExcludedBy, parseHtml } from './preprocess';
+import {
+  LABEL_WORDS,
+  admonOf as ruleAdmonOf,
+  codeSnippetInfo,
+  findChild,
+  isBlock as ruleIsBlock,
+  isDropped as ruleIsDropped,
+  isVideo as ruleIsVideo,
+  paragraphLabel as ruleParagraphLabel,
+  px,
+  splitLabel as ruleSplitLabel,
+  takeContainerLabel,
+  videoSource,
+} from './rules';
 import type { GlossaryEntry, ImageSize } from './project';
 
 export interface ConvertEnv {
@@ -107,6 +121,8 @@ interface Ctx {
   lvl: number;
   /** Inside an open block (`--`); those cannot be nested. */
   inOpen: boolean;
+  /** Inside link text: nested links are reduced to their text. */
+  inLink?: boolean;
   b?: boolean;
   i?: boolean;
   m?: boolean;
@@ -146,34 +162,6 @@ const isWord = (c: string) => /[\p{L}\p{N}_]/u.test(c);
 // ---------------------------------------------------------------------------
 // element classification
 
-const BLOCK_TAGS = new Set([
-  'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ol', 'ul', 'dl', 'table', 'pre', 'blockquote', 'hr',
-  'figure', 'madcap:dropdown', 'madcap:codesnippet', 'madcap:pagebreak', 'madcap:glossaryproxy', 'section', 'article', 'aside',
-  'header', 'footer', 'nav', 'main',
-]);
-
-const DROP_TAGS = new Set([
-  'script', 'style', 'head', 'title', 'link', 'meta', 'button', 'map', 'area', 'noscript', 'xml', 'form',
-  'input', 'select', 'textarea', 'svg', 'madcap:keyword', 'madcap:concept', 'madcap:tocproxy',
-  'madcap:indexproxy', 'madcap:minitocproxy', 'madcap:relationshipsproxy',
-  'madcap:breadcrumbsproxy', 'madcap:searchbarproxy', 'madcap:codesnippetcopybutton',
-  'madcap:topictoolbarproxy', 'madcap:menuproxy', 'madcap:centralaccountproxy', 'madcap:qrcode',
-  'madcap:listofproxy', 'madcap:endnotesproxy', 'madcap:conceptlink', 'madcap:keywordlink',
-  'madcap:relatedtopics', 'madcap:shortcut', 'madcap:helpcontrol', 'madcap:microcontentproxy',
-  'madcap:elasticsearchbarproxy', 'madcap:promotionproxy', 'madcap:feedbackproxy',
-]);
-
-const ADMON_CLASS: Record<string, string> = {
-  note: 'NOTE', tip: 'TIP', hint: 'TIP', warning: 'WARNING', important: 'IMPORTANT', attention: 'IMPORTANT',
-  caution: 'CAUTION', danger: 'CAUTION', example: 'EXAMPLE',
-};
-const LABEL_CLASS_RX = /^(note|tip|hint|warning|important|attention|caution|danger|example)indiv$/i;
-const LABEL_WORDS: Record<string, string> = {
-  note: 'NOTE', tip: 'TIP', hint: 'TIP', warning: 'WARNING', important: 'IMPORTANT', attention: 'IMPORTANT',
-  caution: 'CAUTION', danger: 'CAUTION', example: 'EXAMPLE', hinweis: 'NOTE', tipp: 'TIP', warnung: 'WARNING',
-  wichtig: 'IMPORTANT', achtung: 'WARNING', vorsicht: 'CAUTION', gefahr: 'CAUTION', beispiel: 'EXAMPLE',
-};
-const LABEL_TEXT_RX = new RegExp(`^(${Object.keys(LABEL_WORDS).join('|')})\\s*:$`, 'i');
 
 const DEFAULT_OL = ['arabic', 'loweralpha', 'lowerroman', 'upperalpha', 'upperroman'];
 const OL_STYLE: Record<string, string> = {
@@ -182,26 +170,11 @@ const OL_STYLE: Record<string, string> = {
   i: 'lowerroman', 'upper-roman': 'upperroman', I: 'upperroman', 'lower-greek': 'lowergreek',
 };
 
-const LANG: Record<string, string> = {
-  plaintext: '', text: '', 'c#': 'csharp', 'c++': 'cpp', 'f#': 'fsharp', 'objective-c': 'objectivec',
-};
 
 const LINE_START_RX =
   /^(?:[*.\-=]+ |\.(?=\S)|\/\/|\[(?!\[)|:[\w-]+:(?: |$)|<\d+> |\d+\. |[A-Za-z]\. |[ivxIVX]+\) |(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION): |[|!]===|'''|(?:-{2,}|={4,}|\*{4,}|_{4,}|\.{4,}|\+{1,}|`{3,}|<<<)$|> |\w+::)/;
 
-function findChild(el: Element, tag: string): Element | undefined {
-  return el.children.find((c): c is Element => isEl(c) && c.tagName === tag);
-}
 
-function detach(node: AnyNode) {
-  const p = node.parent;
-  if (!p) return;
-  const i = p.children.indexOf(node as any);
-  if (i >= 0) p.children.splice(i, 1);
-  if (node.prev) node.prev.next = node.next;
-  if (node.next) node.next.prev = node.prev;
-  node.parent = node.prev = node.next = null;
-}
 
 function delimFor(ch: string, inner: string): string {
   let max = 3;
@@ -220,12 +193,6 @@ export function joinBlocks(bs: Block[]): string {
   return out;
 }
 
-function px(v: string | undefined): string | undefined {
-  if (!v) return undefined;
-  const m = v.trim().match(/^(\d+(?:\.\d+)?)(px|%)?$/i);
-  if (!m) return undefined;
-  return m[2] === '%' ? `${m[1]}%` : String(Math.round(parseFloat(m[1])));
-}
 
 function quoteAttr(s: string): string {
   s = s.replace(/]/g, '\\]');
@@ -282,31 +249,15 @@ export class FlareAsciiDocConverter {
   // block level
 
   private isDropped(el: Element): boolean {
-    const t = el.tagName;
-    if (DROP_TAGS.has(t) || t.startsWith('mso:') || t.startsWith('o:')) return true;
-    if (t === 'iframe' && !this.isVideo(el)) return true;
-    return false;
+    return ruleIsDropped(el);
   }
 
   private isVideo(el: Element): boolean {
-    const t = el.tagName;
-    const src = el.attribs.src || el.attribs.data || '';
-    if (t === 'video') return true;
-    if (t === 'object' || t === 'embed')
-      return (
-        'madcap:html5video' in el.attribs ||
-        /\.(mp4|webm|ogg|ogv|mov|m4v)$/i.test(src) ||
-        /youtube|youtu\.be|vimeo/i.test(src)
-      );
-    if (t === 'iframe') return /youtube|youtu\.be|vimeo/i.test(src);
-    return false;
+    return ruleIsVideo(el);
   }
 
   private isBlock(el: Element): boolean {
-    if (BLOCK_TAGS.has(el.tagName)) return true;
-    if (el.tagName === 'img' || el.tagName === 'br') return false;
-    if (this.isVideo(el)) return true;
-    return el.children.some((c) => isEl(c) && !this.isDropped(c) && this.isBlock(c));
+    return ruleIsBlock(el);
   }
 
   private blocks(nodes: AnyNode[], ctx: Ctx): Block[] {
@@ -409,51 +360,12 @@ export class FlareAsciiDocConverter {
     return `[[${id}]]`;
   }
 
-  /**
-   * Detect a leading admonition label ("Note:", <span class="noteInDiv">Note</span>, …).
-   * `inAdmonition`: the paragraph is the first one inside a note/tip/… container,
-   * where a bare label word without colon (e.g. <i>Note</i>) is a label too.
-   */
-  private splitLabel(
-    kids: AnyNode[],
-    inAdmonition = false,
-  ): { type: string; text: string; rest: AnyNode[]; node: Element; byWord: boolean } | null {
-    let i = 0;
-    while (i < kids.length && isText(kids[i]) && isWsText(kids[i])) i++;
-    const first = kids[i];
-    if (!isEl(first) || !['span', 'b', 'strong', 'i', 'em'].includes(first.tagName)) return null;
-    const txt = rawText([first]).replace(/[\s\u00a0]+/g, ' ').trim();
-    let type: string | undefined;
-    // the label class may also sit on a nested element: <i><span class="noteInDiv">Note</span></i>
-    const stack: Element[] = [first];
-    while (stack.length && !type) {
-      const e = stack.shift()!;
-      for (const c of classes(e)) {
-        const m = c.match(LABEL_CLASS_RX);
-        if (m) type = ADMON_CLASS[m[1].toLowerCase()];
-      }
-      stack.push(...e.children.filter(isEl));
-    }
-    // a label word wins over the class: <span class="exampleInDiv">Tip</span> is a tip
-    const word = txt.match(/^([\p{L}]+)\s*(?::|$)/u);
-    const byWord = !!(word && LABEL_WORDS[word[1].toLowerCase()]);
-    if (byWord && (type || inAdmonition || LABEL_TEXT_RX.test(txt))) type = LABEL_WORDS[word![1].toLowerCase()];
-    if (!type) {
-      const m = txt.match(LABEL_TEXT_RX);
-      if (m) type = LABEL_WORDS[m[1].toLowerCase()];
-    }
-    if (!type) return null;
-    return { type, text: txt.replace(/:$/, '').trim(), rest: kids.slice(i + 1), node: first, byWord };
+  private splitLabel(kids: AnyNode[], inAdmonition = false) {
+    return ruleSplitLabel(kids, inAdmonition);
   }
 
-  /** <p class="noteInDiv">Note</p>: a paragraph that is itself an admonition label. */
-  private paragraphLabel(p: Element): { type: string; text: string; byWord: boolean } | null {
-    const cls = classes(p).map((c) => c.match(LABEL_CLASS_RX)).find(Boolean);
-    if (!cls) return null;
-    const text = rawText(p.children).replace(/[\s\u00a0]+/g, ' ').trim().replace(/:$/, '').trim();
-    const word = text.match(/^([\p{L}]+)\s*(?::|$)/u);
-    const byWord = !!(word && LABEL_WORDS[word[1].toLowerCase()]);
-    return { type: byWord ? LABEL_WORDS[word![1].toLowerCase()] : ADMON_CLASS[cls[1].toLowerCase()], text, byWord };
+  private paragraphLabel(p: Element) {
+    return ruleParagraphLabel(p);
   }
 
   private admonition(type: string, blocks: Block[], label?: string): Block {
@@ -538,40 +450,16 @@ export class FlareAsciiDocConverter {
   }
 
   private admonOf(el: Element): string | undefined {
-    for (const c of classes(el)) {
-      const t = ADMON_CLASS[c.toLowerCase()];
-      if (t) return t;
-    }
-    return undefined;
+    return ruleAdmonOf(el);
   }
 
   private div(el: Element, ctx: Ctx): Block[] {
     let type = this.admonOf(el);
     if (!type) return this.withId(el, this.blocks(el.children, ctx));
     // remove the "Note:" label (directly in the div or in its first paragraph)
-    let label = el.attribs['data-flare-label'];
-    if (el.attribs['data-flare-type']) type = el.attribs['data-flare-type'];
-    if (label === undefined) {
-      label = '';
-      const firstEl = el.children.find((c) => !(isText(c) && isWsText(c)));
-      const holder = isEl(firstEl) && firstEl.tagName === 'p' ? firstEl : el;
-      // the label class may also be on the paragraph itself: <p class="exampleInDiv">Example</p>
-      const pLab = holder !== el ? this.paragraphLabel(holder) : null;
-      if (pLab) {
-        label = pLab.text;
-        if (pLab.byWord && pLab.type !== type) el.attribs['data-flare-type'] = type = pLab.type;
-        detach(holder);
-      }
-      const lab = pLab ? null : this.splitLabel(holder.children, true);
-      if (lab) {
-        label = lab.text;
-        // the label names the kind of block: a "Tip" label in an example box is a tip
-        if (lab.byWord && lab.type !== type) el.attribs['data-flare-type'] = type = lab.type;
-        detach(lab.node);
-        if (holder !== el && !holder.children.some((c) => !(isText(c) && isWsText(c)))) detach(holder);
-      }
-      el.attribs['data-flare-label'] = label;
-    }
+    const taken = takeContainerLabel(el, type);
+    type = taken.type;
+    const label = taken.label;
     const inner = this.blocks(el.children, { ...ctx, nested: true, lvl: 0 });
     if (!inner.length) return [];
     return this.withId(el, [this.admonition(type, inner, label || undefined)]);
@@ -850,14 +738,11 @@ export class FlareAsciiDocConverter {
   }
 
   private codeSnippet(el: Element, ctx: Ctx): Block[] {
-    const cap = findChild(el, 'madcap:codesnippetcaption');
-    const body = findChild(el, 'madcap:codesnippetbody') ?? el;
-    const rawLang = (styleProp(body, 'mc-code-lang') || '').trim().toLowerCase();
-    const lang = rawLang in LANG ? LANG[rawLang] : rawLang.replace(/[^a-z0-9+#-]/g, '');
-    const linenums = /^true$/i.test(body.attribs['madcap:uselinenumbers'] || '');
-    const title = cap ? this.para(cap.children, ctx).replace(/ \+\n/g, ' ') : '';
-    return this.codeBlock(rawText(body.children), lang, linenums, title, ctx);
+    const { code, lang, linenums, caption } = codeSnippetInfo(el);
+    const title = caption ? this.para(caption.children, ctx).replace(/ \+\n/g, ' ') : '';
+    return this.codeBlock(code, lang, linenums, title, ctx);
   }
+
 
   private pre(el: Element, ctx: Ctx): Block[] {
     const code = el.children.find((c): c is Element => isEl(c) && c.tagName === 'code');
@@ -866,11 +751,7 @@ export class FlareAsciiDocConverter {
   }
 
   private video(el: Element): Block[] {
-    let src = el.attribs.src || el.attribs.data || '';
-    if (!src) {
-      const s = el.children.find((c): c is Element => isEl(c) && c.tagName === 'source');
-      src = s?.attribs.src || '';
-    }
+    const src = videoSource(el);
     if (!src) return [];
     const yt = src.match(/(?:youtube(?:-nocookie)?\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([\w-]{6,})/);
     if (yt) return [{ kind: 'block', text: `video::${yt[1]}[youtube]` }];
@@ -1145,11 +1026,11 @@ export class FlareAsciiDocConverter {
 
   private link(n: Element, ctx: Ctx): string {
     const href = (n.attribs.href || '').trim();
-    let text = this.inline(n.children, ctx).replace(/\uE010/g, ' ').replace(/\uE029/g, RB_ESC);
+    let text = this.inline(n.children, { ...ctx, inLink: true }).replace(/\uE010/g, ' ').replace(/\uE029/g, RB_ESC);
     text = text.replace(/^ +| +$/g, '');
     const lead = /^\s/.test(rawText(n.children)) ? ' ' : '';
     const trail = /\s$/.test(rawText(n.children)) ? ' ' : '';
-    if (!href || /^javascript:/i.test(href)) return lead + text + trail;
+    if (!href || /^javascript:/i.test(href) || ctx.inLink) return lead + text + trail;
 
     let out: string;
     if (href.startsWith('#')) {
@@ -1184,9 +1065,11 @@ export class FlareAsciiDocConverter {
             out = text ? `<<${id},${text}>>` : `<<${id}>>`;
           } else {
             const renamed = this.env.outRelFor?.(p);
-            const target = renamed
+            let target = renamed
               ? posix.relative(posix.dirname(this.env.outDocRel), renamed)
               : relPosix(this.docDir, p).replace(/\.html?$/i, '.adoc');
+            // the xref macro needs a word character (or . / # : {) first, e.g. "@-Mention.adoc" → "./@-Mention.adoc"
+            if (!/^[\p{L}\p{N}_./#:{]/u.test(target)) target = './' + target;
             const id = frag ? this.env.anchorFor(p, frag) : '';
             out = this.raw('verb', `xref:${target}${id ? '#' + id : ''}[`) + text + ']';
           }
@@ -1303,7 +1186,7 @@ export class FlareAsciiDocConverter {
         case '{': {
           let ahead = '';
           for (let k = i + 1; k < Math.min(ch.length, i + 60); k++) ahead += eff(k);
-          out += /^[\w-]+\}/.test(ahead) ? '\\{' : '{';
+          out += /^[\p{L}\p{N}_-]+\}/u.test(ahead) ? '\\{' : '{';
           break;
         }
         case '[':

@@ -185,6 +185,23 @@ describe('flare2adoc', () => {
     expect(res.adoc).not.toContain('{flare-root}');
   });
 
+  it('reduces nested links to one xref and makes xref targets parseable', () => {
+    const res = convertTopicHtml(
+      '<html><body><h1>T</h1><p><a href="Other.htm"><MadCap:xref href="Other.htm">Other</MadCap:xref></a> and <a href="@-Mention.htm">Mention</a></p></body></html>',
+    );
+    expect(res.adoc).toContain('xref:Other.adoc[Other] and xref:./@-Mention.adoc[Mention]');
+  });
+
+  it('escapes text that looks like an attribute reference, also with umlauts', () => {
+    const res = convertTopicHtml('<html><body><h1>T</h1><p>~{Sprachkürzel}Bezeichnung and {EN}</p></body></html>');
+    expect(res.adoc).toContain('~\\{Sprachkürzel}Bezeichnung and \\{EN}');
+  });
+
+  it('joins code written as one <pre> per line into one listing', () => {
+    const res = convertTopicHtml('<html><body><h1>T</h1><pre>if (a) {</pre><pre>b();</pre><pre>}</pre></body></html>');
+    expect(res.adoc).toContain('----\nif (a) {\nb();\n}\n----');
+  });
+
   it('converts uploaded HTML without project context', () => {
     const res = convertTopicHtml('<html><body><h1>T</h1><ol><li><p>a</p></li><ol><li><p>b</p></li></ol></ol></body></html>');
     expect(res.adoc).toBe(

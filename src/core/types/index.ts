@@ -159,9 +159,6 @@ export interface ConversionResult {
     variables?: ExtractedVariable[]; // Variables found during conversion
     brokenLinks?: any[]; // Link validation results if validation was performed
     format?: string;
-    processingTime?: number; // Processing time in milliseconds (from PerformanceOptimizer)
-    memoryUsage?: number; // Memory usage in MB (from PerformanceOptimizer)
-    qualityReport?: import('../services/quality-validator').QualityReport; // Quality validation results
   };
 }
 

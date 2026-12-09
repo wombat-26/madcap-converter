@@ -54,6 +54,10 @@ export const useNotificationStore = create<NotificationStore>()(
     // Add notifications
     addNotification: (notification) => {
       const id = `notification_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+      // Without an explicit duration, notifications disappear after a while; errors stay.
+      if (notification.duration === undefined && notification.type !== 'error') {
+        notification = { ...notification, duration: DEFAULT_DURATION }
+      }
       const newNotification: Notification = {
         ...notification,
         id,
