@@ -38,7 +38,7 @@ import { ConditionSelectionModal } from '@/components/ConditionSelectionModal'
 import JSZip from 'jszip'
 import { buildUploadBundle, MAX_BUNDLE_BYTES, restoreMedia } from '@/lib/upload-bundle'
 import { relativePathOf } from '@/lib/folder-utils'
-import { expandWordFiles, wordToTopicFiles, WORD_RX } from '@/lib/word-in-browser'
+import { expandWordFiles, WORD_RX } from '@/lib/word-in-browser'
 
 export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
@@ -139,7 +139,8 @@ export default function MadCapConverterWebUI() {
     const base = file.name.replace(WORD_RX, '')
     try {
       info('Converting Word document', file.name)
-      const word = await wordToTopicFiles(file)
+      // one topic per chapter, with a TOC (book / instance tree)
+      const word = await expandWordFiles([file], [file.name])
       const upload = await buildUploadBundle(word.files, word.paths)
       if (upload.bundle.size > MAX_BUNDLE_BYTES) {
         throw new Error(`The text of ${file.name} is too large for the server (${(upload.bundle.size / 1048576).toFixed(1)} MB).`)
@@ -170,7 +171,6 @@ export default function MadCapConverterWebUI() {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
       success('Conversion successful', `${file.name} converted${restored ? ` with ${restored} pictures` : ''} – ${base}.zip downloaded.`)
-      if (word.warnings.length) console.warn('Word conversion notes:', word.warnings)
     } catch (error) {
       showError('Conversion failed', error instanceof Error ? error.message : 'Unknown error occurred')
     }
@@ -682,7 +682,7 @@ export default function MadCapConverterWebUI() {
                   info('Folder moved to Batch Conversion', `${folderFiles.length} files from the dropped folder are ready for batch conversion.`)
                 }}
                 accept=".html,.htm,.docx,.flsnp"
-                hint="Supported: HTML, HTM, DOCX, DOC, FLSNP"
+                hint="Supported: HTML, HTM, DOCX, FLSNP"
               />
               
               <div className="flex justify-end">
