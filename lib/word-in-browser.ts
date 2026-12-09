@@ -131,6 +131,8 @@ export interface WordTopic {
   html: string
   /** true when the chapter has only its heading (then only a TOC heading, no topic) */
   empty: boolean
+  /** the text before the first chapter, titled with the document title */
+  intro?: boolean
 }
 
 interface Heading {
@@ -197,7 +199,7 @@ export function splitIntoTopics(html: string, docTitle: string): WordTopic[] {
   const topics: WordTopic[] = []
   const intro = (splits.length ? body.slice(0, splits[0].start) : body).trim()
   if (textOf(intro) || /<img\b/.test(intro) || !splits.length) {
-    topics.push({ title, depth: 1, file: fileFor(title), html: `<h1>${escapeHtml(title)}</h1>\n${intro}`, empty: false })
+    topics.push({ title, depth: 1, file: fileFor(title), html: `<h1>${escapeHtml(title)}</h1>\n${intro}`, empty: false, intro: true })
   }
   splits.forEach((h, i) => {
     const content = body.slice(h.start, i + 1 < splits.length ? splits[i + 1].start : body.length)
@@ -320,7 +322,9 @@ export async function wordToProjectFiles(
     files.push(img)
     paths.push(`${root}Content/${sub}images/${img.name}`)
   }
-  const tocName = `${base.replace(/[\\/:*?"<>|]+/g, '-')}.fltoc`
+  // the TOC (book / instance) is named after the document title, else after the file
+  const docTitle = topics[0]?.intro ? topics[0].title : base
+  const tocName = `${docTitle.replace(/[\\/:*?"<>|]+/g, '-').trim() || base}.fltoc`
   files.push(new File([fltoc(topics, sub)], tocName, { type: 'application/xml' }))
   paths.push(`${root}Project/TOCs/${tocName}`)
   return { files, paths, warnings: word.warnings, topics: topics.filter((t) => !t.empty).length }
