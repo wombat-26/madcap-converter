@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
+  build, `lib/word-in-browser.ts`); only the text goes to the server (upload bundle), so large Word files with
+  pictures also convert on Netlify. Single Word files download as a ZIP with `images/`.
+- **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
+  (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 - **Writerside output** of the flare2adoc pipeline (`src/flare2adoc/writerside.ts`, `writerside-project.ts`):
   a complete help module (`writerside.cfg`, one `.tree` instance per Flare TOC, `v.list`, `topics/`, `images/`)
   from a Flare project, or a single topic. CLI: `--writerside`, `--no-collapsible`.
