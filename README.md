@@ -3,6 +3,8 @@
 Converts MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules, with variables,
 snippets, glossaries, conditions and tables of contents kept intact.
 
+I have been working on this tool since 2024. This is its first public release (December 2026).
+
 ## Why
 
 Many teams still have older MadCap Flare projects: HTML topics full of glossary terms, text variables, snippets,
@@ -204,6 +206,9 @@ I provide this tool on GitHub at <https://github.com/wombat-26/madcap-converter>
 
 If your documentation team needs support moving to docs-as-code and CI, I would be glad to get to know you.
 Email: [meckardt@me.com](mailto:meckardt@me.com)
+
+Matthias Eckardt – [CV (English)](https://wombat-26.github.io/me/cv-english.html) ·
+[Lebenslauf (Deutsch)](https://wombat-26.github.io/me/)
 
 ## License
 
