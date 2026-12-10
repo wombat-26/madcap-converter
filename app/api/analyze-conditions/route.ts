@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ConditionAnalyzer } from '../../../src/core/services/condition-analyzer';
-import { ConditionAnalysisResult, ConditionInfo } from '../../../src/core/types/index';
+import { describeConditions } from '../../../lib/condition-analysis';
 import { z } from 'zod';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
@@ -68,53 +68,11 @@ export async function POST(request: NextRequest) {
     // Analyze conditions
     const analysisResult = await analyzer.analyzeFiles(filesToAnalyze);
     
-    // Enhance results with condition categorization
-    const conditionsWithInfo: (ConditionInfo & { files: string[] })[] = analysisResult.conditions.map(condition => ({
-      ...analyzer.getConditionInfo(condition, analysisResult.conditionUsage[condition]),
-      files: analysisResult.filesByCondition[condition] || []
-    }));
-    
-    // Group conditions by category for better UX
-    const conditionsByCategory = conditionsWithInfo.reduce((acc, conditionInfo) => {
-      const category = conditionInfo.category;
-      if (!acc[category]) {
-        acc[category] = [];
-      }
-      acc[category].push(conditionInfo);
-      return acc;
-    }, {} as Record<string, (ConditionInfo & { files: string[] })[]>);
-    
-    // Sort categories by priority (deprecated/status first, then others)
-    const categoryOrder: (keyof typeof conditionsByCategory)[] = [
-      'status', 'development', 'visibility', 'color', 'print', 'custom'
-    ];
-    
-    const sortedCategories: Record<string, (ConditionInfo & { files: string[] })[]> = {};
-    categoryOrder.forEach(category => {
-      if (conditionsByCategory[category]) {
-        // Sort conditions within category by usage (most used first)
-        sortedCategories[category] = conditionsByCategory[category]
-          .sort((a, b) => b.usage - a.usage);
-      }
-    });
-    
-    // Generate recommended exclusions (commonly excluded conditions)
-    const recommendedExclusions = conditionsWithInfo
-      .filter(c => c.isDeprecated || c.category === 'development' && c.condition.toLowerCase().includes('draft'))
-      .map(c => c.condition);
-    
     return NextResponse.json({
       success: true,
-      analysis: {
-        ...analysisResult,
-        conditionsByCategory: sortedCategories,
-        conditionsWithInfo,
-        recommendedExclusions,
-        totalConditions: analysisResult.conditions.length,
-        filesAnalyzed: analysisResult.fileCount
-      }
+      analysis: describeConditions(analyzer, analysisResult)
     });
-    
+
   } catch (error) {
     console.error('Condition analysis failed:', error instanceof Error ? error.message : String(error));
     

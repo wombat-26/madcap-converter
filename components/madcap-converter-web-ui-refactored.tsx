@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { HelpDialog } from '@/components/HelpDialog'
 import { 
   FileText, 
   Settings, 
@@ -29,7 +30,6 @@ import { FileUploadZone } from '@/components/FileUploadZone'
 import { ProgressTracker } from '@/components/ProgressTracker'
 import { AsciidocOptions } from '@/components/options/AsciidocOptions'
 import { MarkdownOptions } from '@/components/options/MarkdownOptions'
-import { ZendeskOptions } from '@/components/options/ZendeskOptions'
 import { VariableOptions } from '@/components/options/VariableOptions'
 import { GlossaryOptions } from '@/components/options/GlossaryOptions'
 import { useConversionStore } from '@/stores/useConversionStore'
@@ -37,14 +37,18 @@ import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useNotificationStore } from '@/stores/useNotificationStore'
 import { ConditionSelectionModal } from '@/components/ConditionSelectionModal'
 import JSZip from 'jszip'
+import { buildUploadBundle, MAX_BUNDLE_BYTES, restoreMedia } from '@/lib/upload-bundle'
+import { relativePathOf } from '@/lib/folder-utils'
+import { expandWordFiles, WORD_RX } from '@/lib/word-in-browser'
 
 export default function MadCapConverterWebUI() {
   const appVersion = process.env.NEXT_PUBLIC_APP_VERSION || 'dev'
   const [activeTab, setActiveTab] = useState('batch')
   const [outputFolderName, setOutputFolderName] = useState('converted-madcap-project')
+  // false until the user types a name: then the name follows the selection
+  const [outputNameEdited, setOutputNameEdited] = useState(false)
   const [supportsFileSystemAccess, setSupportsFileSystemAccess] = useState(false)
   const [selectedOutputDir, setSelectedOutputDir] = useState<FileSystemDirectoryHandle | null>(null)
-  const [showPrototypeNotice, setShowPrototypeNotice] = useState(true)
   
   // Zustand stores
   const {
@@ -54,7 +58,6 @@ export default function MadCapConverterWebUI() {
     updateOptions,
     updateAsciidocOptions,
     updateMarkdownOptions,
-    updateZendeskOptions,
     updateVariableOptions,
     updateGlossaryOptions,
     files,
@@ -95,21 +98,7 @@ export default function MadCapConverterWebUI() {
 
   useEffect(() => {
     setSupportsFileSystemAccess('showDirectoryPicker' in window)
-    try {
-      const dismissedVersion = localStorage.getItem('prototypeNoticeDismissedVersion')
-      const legacyDismissed = localStorage.getItem('prototypeNoticeDismissed')
-
-      if (dismissedVersion === appVersion) {
-        setShowPrototypeNotice(false)
-      } else if (!dismissedVersion && legacyDismissed === 'true') {
-        // Migrate legacy boolean dismissal to current version
-        localStorage.setItem('prototypeNoticeDismissedVersion', appVersion)
-        setShowPrototypeNotice(false)
-      } else {
-        setShowPrototypeNotice(true)
-      }
-    } catch {}
-  }, [appVersion])
+  }, [])
 
   const handleSelectOutputDirectory = async () => {
     if (!supportsFileSystemAccess) {
@@ -130,9 +119,59 @@ export default function MadCapConverterWebUI() {
     }
   }
 
+  /**
+   * Word: HTML and pictures are made here in the browser, only the text goes to the
+   * server (as for project folders); the result is a ZIP with the pictures in images/.
+   */
+  const convertWordFile = async (file: File) => {
+    const base = file.name.replace(WORD_RX, '')
+    try {
+      info('Converting Word document', file.name)
+      // one topic per chapter, with a TOC (book / instance tree)
+      const word = await expandWordFiles([file], [file.name])
+      const upload = await buildUploadBundle(word.files, word.paths)
+      if (upload.bundle.size > MAX_BUNDLE_BYTES) {
+        throw new Error(`The text of ${file.name} is too large for the server (${(upload.bundle.size / 1048576).toFixed(1)} MB).`)
+      }
+      const formData = new FormData()
+      formData.append('bundle', upload.bundle, 'upload.zip')
+      formData.append('format', format)
+      formData.append('options', JSON.stringify({ ...options, copyImages: true }))
+      let response: Response
+      try {
+        response = await fetch('/api/batch-convert', { method: 'POST', body: formData })
+      } catch {
+        throw new Error('The server did not answer.')
+      }
+      if (!response.ok) {
+        const text = await response.text()
+        let message = `HTTP ${response.status}`
+        try { message = JSON.parse(text).error || message } catch { if (text) message += `: ${text.slice(0, 200)}` }
+        throw new Error(message)
+      }
+      const { zip, restored } = await restoreMedia(await response.blob(), upload.stubs)
+      const url = URL.createObjectURL(zip)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${base}.zip`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+      success('Conversion successful', `${file.name} converted${restored ? ` with ${restored} pictures` : ''} – ${base}.zip downloaded.`)
+    } catch (error) {
+      showError('Conversion failed', error instanceof Error ? error.message : 'Unknown error occurred')
+    }
+  }
+
   const convertSingleFile = async () => {
     if (!singleFile[0]) {
       warning('No file selected', 'Please select a file to convert.')
+      return
+    }
+
+    if (WORD_RX.test(singleFile[0].name)) {
+      await convertWordFile(singleFile[0])
       return
     }
 
@@ -154,8 +193,7 @@ export default function MadCapConverterWebUI() {
 
       // Server returns JSON with content; extract and create a blob
       const data = await response.json()
-      const mimeType = format === 'zendesk' ? 'text/html' : 'text/plain'
-      const blob = new Blob([data.content], { type: mimeType })
+      const blob = new Blob([data.content], { type: 'text/plain' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -171,7 +209,7 @@ export default function MadCapConverterWebUI() {
         const varUrl = URL.createObjectURL(varBlob)
         const varA = document.createElement('a')
         varA.href = varUrl
-        varA.download = 'variables.' + (options.variableOptions?.variableFormat === 'adoc' ? 'adoc' : 'list')
+        varA.download = format === 'writerside-markdown' ? 'v.list' : '_variables.adoc'
         document.body.appendChild(varA)
         varA.click()
         document.body.removeChild(varA)
@@ -237,6 +275,19 @@ export default function MadCapConverterWebUI() {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
       showError('Conversion failed', errorMessage)
     }
+  }
+
+  /** Name of the result ZIP: Word document name, Flare project folder, or a generic name. */
+  const archiveNameFor = (selected: File[]): string => {
+    const clean = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').trim()
+    if (selected.length === 0) return 'converted-madcap-project'
+    const words = selected.filter(f => WORD_RX.test(f.name))
+    if (words.length === selected.length) {
+      return words.length === 1 ? clean(words[0].name.replace(WORD_RX, '')) : 'converted-word-documents'
+    }
+    const tops = new Set(selected.map(f => relativePathOf(f)).filter(p => p.includes('/')).map(p => p.split('/')[0]))
+    if (tops.size === 1) return `${clean([...tops][0])}-converted`
+    return 'converted-madcap-project'
   }
 
   const convertBatchFiles = async () => {
@@ -342,8 +393,20 @@ export default function MadCapConverterWebUI() {
 
       info('Starting conversion', `Converting ${files.length} files...`)
 
+      // text files + picture stubs as one compressed bundle; pictures stay in the browser
+      // (hosted functions take only a few MB per request)
+      // Word documents become HTML + pictures here in the browser
+      const expanded = await expandWordFiles(files, files.map(file => relativePathOf(file)))
+      const upload = await buildUploadBundle(expanded.files, expanded.paths)
+      if (upload.bundle.size > MAX_BUNDLE_BYTES) {
+        throw new Error(
+          `The project's text files are ${(upload.bundle.size / 1048576).toFixed(1)} MB compressed, more than the server accepts ` +
+          `(${(MAX_BUNDLE_BYTES / 1048576).toFixed(1)} MB). Convert it locally (npm run dev) or with the CLI: ` +
+          `npx tsx src/flare2adoc/cli.ts <project> <out>`
+        )
+      }
       const formData = new FormData()
-      files.forEach(file => formData.append('files', file))
+      formData.append('bundle', upload.bundle, 'upload.zip')
       formData.append('format', format)
       formData.append('sessionId', newSessionId) // Pass session ID to API
       formData.append('options', JSON.stringify({
@@ -356,14 +419,26 @@ export default function MadCapConverterWebUI() {
         includeConditions: selectedIncludeConditions,
       }))
 
-      const response = await fetch('/api/batch-convert', {
-        method: 'POST',
-        body: formData,
-      })
+      console.log(`📦 Upload bundle: ${upload.textFiles} text files, ${upload.mediaFiles} media stubs, ${(upload.bundle.size / 1048576).toFixed(2)} MB`)
+      let response: Response
+      try {
+        response = await fetch('/api/batch-convert', {
+          method: 'POST',
+          body: formData,
+        })
+      } catch (networkError) {
+        // the browser only says "Load failed" / "Failed to fetch" when the server drops the request
+        throw new Error(
+          `The server did not answer (upload ${(upload.bundle.size / 1048576).toFixed(1)} MB, ${upload.textFiles} text files). ` +
+          `Hosted functions stop at about 4.5 MB and 60 s; drop the project folder without Output, or convert locally.`
+        )
+      }
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Batch conversion failed')
+        const text = await response.text()
+        let message = `HTTP ${response.status}`
+        try { message = JSON.parse(text).error || message } catch { if (text) message += `: ${text.slice(0, 200)}` }
+        throw new Error(message)
       }
 
       // Check for preflight warnings in headers
@@ -390,17 +465,32 @@ export default function MadCapConverterWebUI() {
         }
       }
 
-      const blob = await response.blob()
+      // put the real pictures back in place of the stubs
+      const { zip: blob, restored } = await restoreMedia(await response.blob(), upload.stubs)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `${outputFolderName}.zip`
+      a.download = `${outputFolderName.trim() || archiveNameFor(files)}.zip`
       document.body.appendChild(a)
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
 
-      // Note: Success will be handled by the progress stream completion event
+      // The ZIP is the result: finish here. Live progress (SSE) may never report completion
+      // on hosted functions, where the progress stream can run on another instance.
+      if (useConversionStore.getState().isProcessing) {
+        success(
+          'Conversion completed',
+          `${upload.textFiles} text files converted${restored ? `, ${restored} pictures added` : ''} – ${outputFolderName.trim() || archiveNameFor(files)}.zip downloaded.`
+        )
+      }
+      setProcessingState({
+        isProcessing: false,
+        sessionId: null,
+        currentFile: null,
+        uploadProgress: 100,
+        completedFiles: files.length
+      })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
       showError('Batch conversion failed', errorMessage)
@@ -422,8 +512,6 @@ export default function MadCapConverterWebUI() {
         return 'adoc'
       case 'writerside-markdown':
         return 'md'
-      case 'zendesk':
-        return 'html'
       default:
         return 'txt'
     }
@@ -433,9 +521,24 @@ export default function MadCapConverterWebUI() {
   const handleBatchFilesChange = async (newFiles: File[]) => {
     console.log('handleBatchFilesChange called with', newFiles.length, 'files')
     setFiles(newFiles)
+    if (!outputNameEdited) setOutputFolderName(archiveNameFor(newFiles))
     
     if (newFiles.length === 0) {
       return
+    }
+
+    // Topics without the Flare project files: TOCs, variables and glossaries are missing.
+    // A browser cannot reach the parent folder of a dropped folder, so only a hint is possible.
+    const relPaths = newFiles.map(f => relativePathOf(f))
+    const hasTopics = relPaths.some(p => /\.html?$/i.test(p))
+    const hasProjectFiles = relPaths.some(p => /\.(fltoc|flvar|flglo|flprj)$/i.test(p))
+    if (hasTopics && !hasProjectFiles) {
+      warning(
+        'Project folder missing',
+        'Only topics were dropped (e.g. the Content folder). Without the Project folder there are no books per TOC, ' +
+          'no variable values and no glossary. Drop the whole Flare project folder (with Content and Project) instead.',
+        15000
+      )
     }
     
     // Debug: Log file details
@@ -497,43 +600,21 @@ export default function MadCapConverterWebUI() {
               <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
                 MadCap Converter
               </h1>
+              <span className="self-end mb-1 text-xs text-muted-foreground" title="Version (build)">
+                v{appVersion}
+              </span>
             </div>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              <HelpDialog />
+              <ThemeToggle />
+            </div>
           </div>
           <p className="text-muted-foreground text-lg">
-            Convert MadCap Flare files to multiple formats with advanced processing
+            Turn MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules – with variables, snippets, glossaries, conditions and TOCs kept intact
           </p>
         </header>
 
         <div className="space-y-6">
-          {/* Prototype platform support notice */}
-          {showPrototypeNotice && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-md border border-yellow-300 bg-yellow-50 p-3 text-yellow-900 shadow-sm"
-            >
-              <AlertTriangle className="h-5 w-5 mt-0.5 text-yellow-600" aria-hidden="true" />
-              <div className="text-sm">
-                <strong>Early prototype:</strong> Only working and tested with macOS and Linux file paths. Windows paths are not yet supported/verified.
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto h-6 px-2 text-yellow-800 hover:text-yellow-900 hover:bg-yellow-100"
-                aria-label="Dismiss notice"
-                onClick={() => {
-                  setShowPrototypeNotice(false)
-                  try {
-                    localStorage.setItem('prototypeNoticeDismissedVersion', appVersion)
-                    localStorage.removeItem('prototypeNoticeDismissed')
-                  } catch {}
-                }}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-
           <Card>
             <CardHeader>
               <CardTitle>Output Format</CardTitle>
@@ -557,12 +638,6 @@ export default function MadCapConverterWebUI() {
                       <span>Writerside Markdown</span>
                     </div>
                   </SelectItem>
-                  <SelectItem value="zendesk">
-                    <div className="flex items-center gap-2">
-                      <Globe className="h-4 w-4" />
-                      <span>Zendesk HTML</span>
-                    </div>
-                  </SelectItem>
                 </SelectContent>
               </Select>
             </CardContent>
@@ -581,8 +656,13 @@ export default function MadCapConverterWebUI() {
                 description="Convert a single HTML, HTM, DOCX, or MadCap file"
                 files={singleFile}
                 onFilesChange={setSingleFile}
-                accept=".html,.htm,.docx,.doc,.flsnp"
-                hint="Supported: HTML, HTM, DOCX, DOC, FLSNP"
+                onFolderDrop={(folderFiles) => {
+                  setActiveTab('batch')
+                  handleBatchFilesChange(folderFiles)
+                  info('Folder moved to Batch Conversion', `${folderFiles.length} files from the dropped folder are ready for batch conversion.`)
+                }}
+                accept=".html,.htm,.docx,.flsnp"
+                hint="Supported: HTML, HTM, DOCX, FLSNP"
               />
               
               <div className="flex justify-end">
@@ -654,7 +734,10 @@ export default function MadCapConverterWebUI() {
                     <Input
                       id="output-folder"
                       value={outputFolderName}
-                      onChange={(e) => setOutputFolderName(e.target.value)}
+                      onChange={(e) => {
+                        setOutputFolderName(e.target.value)
+                        setOutputNameEdited(e.target.value.trim() !== '')
+                      }}
                       placeholder="converted-madcap-project"
                     />
                   </div>
@@ -668,7 +751,7 @@ export default function MadCapConverterWebUI() {
                 onFilesChange={handleBatchFilesChange}
                 multiple
                 isFolder
-                accept=".html,.htm,.docx,.doc,.flsnp"
+                accept=".html,.htm,.docx,.flsnp"
                 hint="Select entire MadCap project folder or multiple files"
               />
               
@@ -775,7 +858,6 @@ export default function MadCapConverterWebUI() {
                   
                   {format === 'asciidoc' && <AsciidocOptions />}
                   {format === 'writerside-markdown' && <MarkdownOptions />}
-                  {format === 'zendesk' && <ZendeskOptions />}
                 </Accordion>
               </CardContent>
             </Card>

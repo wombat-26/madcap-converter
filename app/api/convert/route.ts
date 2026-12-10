@@ -7,7 +7,7 @@ import { z } from 'zod';
 const ConvertRequestSchema = z.object({
   content: z.string(),
   inputType: z.enum(['html', 'word', 'madcap']),
-  format: z.enum(['asciidoc', 'writerside-markdown', 'zendesk']),
+  format: z.enum(['asciidoc', 'writerside-markdown']),
   options: z.object({
     preserveFormatting: z.boolean().optional(),
     extractImages: z.boolean().optional(),
@@ -17,7 +17,6 @@ const ConvertRequestSchema = z.object({
     excludeConditions: z.array(z.string()).optional(),
     includeConditions: z.array(z.string()).optional(),
     variableOptions: z.any().optional(),
-    zendeskOptions: z.any().optional(),
     asciidocOptions: z.any().optional(),
   }).optional(),
 });
@@ -40,7 +39,6 @@ export async function POST(request: NextRequest) {
       excludeConditions: validatedData.options?.excludeConditions,
       includeConditions: validatedData.options?.includeConditions,
       variableOptions: validatedData.options?.variableOptions,
-      zendeskOptions: validatedData.options?.zendeskOptions,
       asciidocOptions: validatedData.options?.asciidocOptions,
     };
     

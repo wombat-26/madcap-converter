@@ -5,7 +5,6 @@ export default {
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
     '^@/(.*)$': '<rootDir>/$1',
-    '^.*madcap-htm-validator.*$': '<rootDir>/tests/__mocks__/madcap-htm-validator.js',
   },
   testEnvironment: 'node',
   roots: ['<rootDir>/src', '<rootDir>/tests', '<rootDir>/app', '<rootDir>/components'],
@@ -51,8 +50,7 @@ export default {
       moduleNameMapper: {
         '^(\\.{1,2}/.*)\\.js$': '$1',
         '^@/(.*)$': '<rootDir>/$1',
-        '^.*madcap-htm-validator.*$': '<rootDir>/tests/__mocks__/madcap-htm-validator.js',
-      },
+          },
       transform: {
         '^.+\\.ts$': ['ts-jest', {
           useESM: true,
@@ -77,8 +75,7 @@ export default {
       moduleNameMapper: {
         '^(\\.{1,2}/.*)\\.js$': '$1',
         '^@/(.*)$': '<rootDir>/$1',
-        '^.*madcap-htm-validator.*$': '<rootDir>/tests/__mocks__/madcap-htm-validator.js',
-      },
+          },
       transform: {
         '^.+\\.(ts|tsx)$': ['ts-jest', {
           useESM: true,
@@ -96,16 +93,16 @@ export default {
     },
     {
       displayName: 'Core Tests',
+      // tests/e2e are Playwright tests (npm run test:e2e)
       testMatch: ['<rootDir>/tests/**/*.test.ts', '!<rootDir>/tests/api/**', '!<rootDir>/tests/components/**'],
-      testPathIgnorePatterns: ['<rootDir>/tests/e2e/'],
+      testPathIgnorePatterns: ['/node_modules/', '<rootDir>/tests/e2e/'],
       testEnvironment: 'node',
       preset: 'ts-jest/presets/default-esm',
       extensionsToTreatAsEsm: ['.ts'],
       moduleNameMapper: {
         '^(\\.{1,2}/.*)\\.js$': '$1',
         '^@/(.*)$': '<rootDir>/$1',
-        '^.*madcap-htm-validator.*$': '<rootDir>/tests/__mocks__/madcap-htm-validator.js',
-      },
+          },
       transform: {
         '^.+\\.ts$': ['ts-jest', {
           useESM: true,

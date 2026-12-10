@@ -7,6 +7,105 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
+  build, `lib/word-in-browser.ts`); only the text goes to the server (upload bundle), so large Word files with
+  pictures also convert on Netlify. Single Word files download as a ZIP with `images/`.
+- **Word chapters become topics**: a Word upload becomes a small Flare project – one topic per chapter
+  (the two highest heading levels, headings shifted so each topic starts with its title), a TOC with the
+  chapter hierarchy (AsciiDoc book, Writerside instance tree), bookmark links pointing to the right topic,
+  Word's own table of contents removed, the "Title" paragraph as document title.
+- **API calls as code in Word**: normal paragraphs that are a request path, a URL with a path, a method
+  line (`GET /…`), a command (`curl …`) or a JSON/XML payload become code blocks (JSON indented).
+- **Word template placeholders as variables**: `{{ name }}` (docxtpl, Jinja, Mustache) become variables of the
+  set `Template` (`_variables.adoc` / `v.list`, value `{{name}}`); loops, conditions and dotted names stay text.
+- **Word without heading styles**: bold paragraphs starting with a chapter number (`1. …`, `2.1 …`) are
+  headings, so such documents are split into topics as well.
+- **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
+  (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
+
+### Changed
+- Circled **?** in the header opens an English quick guide with the motivation for the app.
+- The "early prototype / Windows paths" notice is gone; the header shows the version with a build number
+  (`v1.2.0+16`). `.githooks/pre-commit` counts `build` in package.json up with every commit (activated by
+  `npm install` via the `prepare` script).
+- CI (`.github/workflows/cross-platform.yml`): tests and conversion on Linux, Windows and macOS.
+
+### Fixed
+- Name of the batch ZIP follows the selection (until a name is typed): the Word document's name, the Flare
+  project folder (`<folder>-converted`), or `converted-word-documents`.
+- Batch selection: a new folder (project) replaces the previous selection, and anything dropped after a
+  project replaces it too; loose files still add up. A Word file dropped after a project no longer converts
+  the old project along with it.
+- **Writerside output** of the flare2adoc pipeline (`src/flare2adoc/writerside.ts`, `writerside-project.ts`):
+  a complete help module (`writerside.cfg`, one `.tree` instance per Flare TOC, `v.list`, `topics/`, `images/`)
+  from a Flare project, or a single topic. CLI: `--writerside`, `--no-collapsible`.
+  - Admonitions with `{style}`, lists with `{type}`/`{start}`, collapsible chapters for dropdowns (`<chapter>`
+    when content follows the dropdown), images by file name with width, Markdown or XML tables, videos,
+    `<shortcut>`, variables as `%name%`, `{ignore-vars="true"}` for URL-encoded `%…%`.
+  - Ids in ASCII (`ä` → `ae`), topic files named after their titles.
+- `src/flare2adoc/rules.ts`: Flare rules shared by the AsciiDoc and Writerside writers.
+- `tests/flare2adoc-writerside.test.ts`.
+
+### Changed
+- Web UI batch upload (`lib/upload-bundle.ts`): text files go to the server as one compressed bundle, pictures
+  only as stubs with their size; the browser puts the real files into the result ZIP. Whole projects fit the
+  hosting limits (JM DE 7.5: 89 MB project → 1 MB upload). The condition analysis sends only the condition
+  attributes (3 MB → 45 KB).
+- `DocumentService` and `BatchService` use the flare2adoc pipeline for every conversion, AsciiDoc and
+  Writerside; the web UI's Writerside options are the new ones.
+- Word documents (`.docx`) go through mammoth → HTML → the same pipeline; pictures are written to `images/`.
+- Jest leaves `tests/e2e` to Playwright.
+
+### Removed
+- The old converters and their services: `src/core/converters/*` (HTML, MadCap, enhanced/advanced/full/optimized
+  AsciiDoc, Writerside Markdown, Word), MadCap/HTML preprocessors, Writerside batch/project/variable services,
+  validators, TOC discovery, simple services, the MCP server stub (`src/index.ts`), the old web UI
+  (`components/madcap-converter-web-ui.tsx`), the unused API routes `convert-with-toc` and `discover-tocs`,
+  and the tests that only covered them. `legacyAsciidoc` / `legacyWriterside` are gone.
+- Debug scripts, test HTML/ZIP files and reports in the repository root, `.bak` files, a stray `v.list`.
+- Unused packages: six `@radix-ui/*` packages and `diff`.
+
+### Fixed
+- AsciiDoc: links nested in links became nested xrefs; xref targets starting with `@` were not recognized;
+  `{EN}`, `{items}` or `{Sprachkürzel}` in text and variable values were read as attribute references.
+- Folders that cannot be read (e.g. system folders) no longer stop a batch conversion.
+- Code written as one `<pre>` per line (Word imports) becomes one code block.
+- Writerside: pictures and videos missing in the Flare source (e.g. outside the project) are kept as comments
+  instead of references that Writerside reports as VIS001.
+
+## [1.2.0] - 2026-12-08
+
+### Added
+- **flare2adoc** (`src/flare2adoc/`): new MadCap Flare → AsciiDoc pipeline, used for every AsciiDoc conversion
+  (web UI, API, MCP) and as a CLI (`npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out>`).
+  - Malformed Flare lists (`<ol>`/`<p>` directly inside `<ol>`) are attached to the preceding step instead of
+    being duplicated (fixes e.g. `01-01 CreatActivity.htm`).
+  - Snippets with their own relative paths, variables as attributes (`_variables.adoc`, DateTime variables
+    evaluated), condition filtering, admonitions incl. label paragraphs, tables, code snippets, videos.
+  - `MadCap:xref` text regenerated from the target as Flare does; links to missing anchors are reported.
+  - Inline icon sizes taken from the project stylesheet (`img.IconInline`).
+  - Standalone topics with plain relative paths; one combined `book-*.adoc` per Flare TOC.
+  - Dropdown titles become real headings; `--collapsible` keeps collapsible blocks.
+  - `--rename` / `renameFiles`: output files named after the topic title, links updated.
+  - Glossary proxy and separate `glossary.adoc` / `appendices/glossary.adoc` rendered from `.flglo`.
+  - Every document header contains `:icons: font` and `:icon-set: apple`.
+  - `--validate` renders all results with Asciidoctor.
+- `tests/flare2adoc.test.ts` with a fixture project reproducing the problem structures.
+
+### Changed
+- `DocumentService` and `BatchService` route `format: 'asciidoc'` to flare2adoc
+  (`legacyAsciidoc: true` keeps the old converters reachable).
+- Projects uploaded without `Project/` or `.flprj` are recognised by their `Content/` folder.
+- Glossary files no longer get appended to every topic (`include::glossary.adoc[]` removed); definitions
+  containing HTML are no longer lost.
+- `list-processing-regression`: h2 maps to `==` (first level below the title), no skipped section levels.
+
+### Removed
+- **Zendesk HTML output**: converter, options component, API format, store options, validation and docs.
+- `components/madcap-converter-web-ui.backup.tsx` (unused copy of the old UI).
+
+
 ## [2024-12-18]
 ### Added
 - **MadCap Markdown Converter** - Custom DOM-based markdown converter for highest quality output

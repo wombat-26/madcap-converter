@@ -29,112 +29,6 @@ describe('Resource Copying Fixes', () => {
     }
   });
 
-  test('copyImageDirectories returns proper success/failure status', async () => {
-    const inputDir = join(tempDir, 'input');
-    const outputDir = join(tempDir, 'output');
-    const imageDir = join(inputDir, 'Content/Images');
-    
-    // Create test structure
-    await mkdir(imageDir, { recursive: true });
-    await mkdir(outputDir, { recursive: true });
-    
-    // Create test image file
-    await writeFile(join(imageDir, 'test-image.png'), Buffer.from('fake image data'));
-    
-    // Test the private method via reflection (for testing purposes)
-    const copyResult = await (batchService as any).copyImageDirectories(inputDir, outputDir);
-    
-    expect(copyResult).toHaveProperty('success');
-    expect(copyResult).toHaveProperty('copiedDirectories');
-    expect(copyResult).toHaveProperty('errors');
-    
-    expect(copyResult.success).toBe(true);
-    expect(copyResult.copiedDirectories).toContain('Content/Images');
-    expect(copyResult.errors).toHaveLength(0);
-    
-    // Verify image was actually copied
-    const outputImageDir = join(outputDir, 'Images');
-    const outputImageFile = join(outputImageDir, 'test-image.png');
-    
-    const stats = await stat(outputImageFile);
-    expect(stats.isFile()).toBe(true);
-  });
-
-  test('copyImageDirectories handles missing directories gracefully', async () => {
-    const inputDir = join(tempDir, 'input');
-    const outputDir = join(tempDir, 'output');
-    
-    // Create directories but no image directories
-    await mkdir(inputDir, { recursive: true });
-    await mkdir(outputDir, { recursive: true });
-    
-    const copyResult = await (batchService as any).copyImageDirectories(inputDir, outputDir);
-    
-    expect(copyResult.success).toBe(false);
-    expect(copyResult.copiedDirectories).toHaveLength(0);
-    expect(copyResult.errors).toHaveLength(0); // Missing directories are not errors
-  });
-
-  test('handleImageCopying properly manages flag state', async () => {
-    const inputDir = join(tempDir, 'input');
-    const outputDir = join(tempDir, 'output');
-    const imageDir = join(inputDir, 'Content/Images');
-    
-    // Create test structure
-    await mkdir(imageDir, { recursive: true });
-    await mkdir(outputDir, { recursive: true });
-    await writeFile(join(imageDir, 'test-image.png'), Buffer.from('fake image data'));
-    
-    const options = {
-      format: 'asciidoc' as const,
-      copyImages: true
-    };
-    
-    const conversionResult = { metadata: {} };
-    
-    // Test that flag is set to true on successful copy
-    const flagResult = await (batchService as any).handleImageCopying(
-      inputDir,
-      outputDir, 
-      options,
-      false, // imageDirectoriesCopied = false initially
-      conversionResult,
-      'input.html',
-      'output.adoc'
-    );
-    
-    expect(flagResult).toBe(true);
-  });
-
-  test('handleImageCopying keeps flag false on copy failure', async () => {
-    const inputDir = join(tempDir, 'input');
-    const outputDir = join(tempDir, 'output');
-    
-    // Create directories but no image directories
-    await mkdir(inputDir, { recursive: true });
-    await mkdir(outputDir, { recursive: true });
-    
-    const options = {
-      format: 'asciidoc' as const,
-      copyImages: true
-    };
-    
-    const conversionResult = { metadata: {} };
-    
-    // Test that flag remains false on failed copy
-    const flagResult = await (batchService as any).handleImageCopying(
-      inputDir,
-      outputDir,
-      options,
-      false, // imageDirectoriesCopied = false initially
-      conversionResult,
-      'input.html',
-      'output.adoc'
-    );
-    
-    expect(flagResult).toBe(false);
-  });
-
   test('analyzeUploadedStructure correctly counts file types', async () => {
     const inputDir = join(tempDir, 'input');
     const contentDir = join(inputDir, 'Content');
@@ -156,9 +50,7 @@ describe('Resource Copying Fixes', () => {
     
     expect(analysis.totalFiles).toBe(5);
     expect(analysis.contentFiles).toBe(2); // .html and .htm files
-    // Note: .png and .svg are in supportedExtensions so they count as supportedFiles, not imageFiles
-    expect(analysis.imageFiles).toBe(0);
-    expect(analysis.supportedFiles).toBeGreaterThanOrEqual(4); // .html, .htm, .png, .svg, .flsnp
+    expect(analysis.imageFiles).toBe(2); // .png and .svg files
     expect(analysis.snippetFiles).toBe(1); // .flsnp file
     expect(analysis.foundSnippets).toContain('Content/Resources/Snippets/header.flsnp');
     expect(analysis.missingCommonDirs).not.toContain('Content');

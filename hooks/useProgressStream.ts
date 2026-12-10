@@ -41,6 +41,9 @@ export function useProgressStream(
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const pollingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const mountedRef = useRef(true)
+  // reconnection attempts of this session; a ref, since the onerror handler keeps the state of its first render
+  // (it saw 0 forever and reconnected endlessly when the stream could not be kept open, e.g. on Netlify)
+  const attemptRef = useRef(0)
 
   // Store hooks
   const { 
@@ -263,7 +266,8 @@ export function useProgressStream(
       eventSource.onerror = (event) => {
         if (!mountedRef.current) return
         
-        console.error('Progress stream error:', event)
+        const attempt = attemptRef.current
+        if (attempt === 0) console.warn('Progress stream error:', event)
         
         // Check if processing is already completed - don't show errors after success
         if (!isProcessing && completedFiles > 0) {
@@ -287,26 +291,26 @@ export function useProgressStream(
         
         // For the first few attempts, assume it might be a timing issue
         // After several attempts, consider it a permanent error
-        const isLikelyPermanentError = isImmediateClosure && reconnectAttempt > 2
+        const isLikelyPermanentError = isImmediateClosure && attempt > 2
         
-        console.error(`Progress stream error - readyState: ${eventSource.readyState}, reconnectAttempt: ${reconnectAttempt}, isLikelyPermanentError: ${isLikelyPermanentError}`);
+        console.warn(`Progress stream error - readyState: ${eventSource.readyState}, reconnectAttempt: ${attempt}, isLikelyPermanentError: ${isLikelyPermanentError}`);
         
-        // Only call onError for likely permanent errors to avoid noise
-        if (isLikelyPermanentError) {
-          onError?.(error)
-        }
+        // No onError here: a missing progress stream is no failed conversion (the batch request
+        // itself reports success or failure); on hosted functions the stream often cannot be kept open.
+        void error
         
         // Attempt reconnection if enabled and not a permanent error
-        if (autoReconnect && reconnectAttempt < maxReconnectAttempts && !isLikelyPermanentError) {
+        if (autoReconnect && attempt < maxReconnectAttempts && !isLikelyPermanentError) {
           setConnectionStatus('reconnecting')
-          setReconnectAttempt(prev => prev + 1)
+          attemptRef.current = attempt + 1
+          setReconnectAttempt(attempt + 1)
           
           // Use exponential backoff for reconnection attempts
-          const backoffDelay = Math.min(reconnectDelay * Math.pow(1.5, reconnectAttempt), 10000)
+          const backoffDelay = Math.min(reconnectDelay * Math.pow(1.5, attempt), 10000)
           
           reconnectTimeoutRef.current = setTimeout(() => {
             if (mountedRef.current) {
-              console.log(`🔄 Reconnecting to progress stream (attempt ${reconnectAttempt + 1}) after ${backoffDelay}ms`)
+              console.log(`🔄 Reconnecting to progress stream (attempt ${attempt + 1}) after ${backoffDelay}ms`)
               // Clean up current connection before reconnecting
               if (eventSourceRef.current) {
                 eventSourceRef.current.close()
@@ -321,7 +325,7 @@ export function useProgressStream(
             console.log(`🔄 SSE failed permanently, switching to fallback polling mode`)
             startFallbackPolling()
           } else {
-            console.error(`❌ Session ${sessionId} likely not found after ${reconnectAttempt} attempts - stopping`)
+            console.warn(`Session ${sessionId}: no progress stream after ${attempt} attempts - stopping (the conversion itself continues)`)
             // Clear the invalid session from the store
             setProcessingState({
               isProcessing: false,
@@ -338,7 +342,7 @@ export function useProgressStream(
             setConnectionStatus('disconnected')
           }
         } else {
-          console.error(`❌ Max reconnection attempts (${maxReconnectAttempts}) reached`)
+          console.warn(`Progress stream: ${maxReconnectAttempts} reconnection attempts reached`)
           
           // Try fallback mode as last resort
           if (enableFallbackPolling && !fallbackMode) {
@@ -501,6 +505,7 @@ export function useProgressStream(
 
   // Manual reconnect function
   const reconnect = useCallback(() => {
+    attemptRef.current = 0
     setReconnectAttempt(0)
     disconnect()
     setTimeout(() => {
