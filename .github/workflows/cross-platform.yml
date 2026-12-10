@@ -15,6 +15,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
@@ -28,7 +29,9 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Unit and integration tests
-        run: npx jest --ci --selectProjects "Core Tests" "API Tests"
+        timeout-minutes: 10
+        # --forceExit: timers of the progress sessions would keep Jest alive
+        run: npx jest --ci --forceExit --selectProjects "Core Tests" "API Tests"
 
       - name: Copy test project to a path with spaces and umlauts
         run: |
