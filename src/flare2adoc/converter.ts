@@ -27,7 +27,7 @@ import {
   safeDecodeUri,
   styleProp,
 } from './util';
-import { isExcludedBy, parseHtml } from './preprocess';
+import { conditionFilter, parseHtml } from './preprocess';
 import {
   LABEL_WORDS,
   admonOf as ruleAdmonOf,
@@ -69,6 +69,8 @@ export interface ConvertEnv {
   /** Glossary entries for MadCap:glossaryProxy. */
   glossary?: GlossaryEntry[];
   excludeConditions?: string[];
+  /** "Include only" condition tags (see isExcludedBy). */
+  includeConditions?: string[];
   fallbackTitle?: string;
   /**
    * Book mode: the topic becomes part of one combined book document located at
@@ -384,9 +386,9 @@ export class FlareAsciiDocConverter {
   }
 
   private glossary(el: Element, ctx: Ctx): Block[] {
-    const exclude = new Set(this.env.excludeConditions ?? []);
+    const dropped = conditionFilter(this.env);
     const entries = (this.env.glossary ?? [])
-      .filter((e) => !isExcludedBy(e.conditions, exclude))
+      .filter((e) => !dropped(e.conditions))
       .sort((a, b) => a.terms[0].localeCompare(b.terms[0], undefined, { sensitivity: 'base' }));
     if (!entries.length) return [];
     const headings = /mc-glossary-headings\s*:\s*true/i.test(el.attribs.style || '');

@@ -28,6 +28,8 @@ export interface GlossaryEntry {
 
 export interface TocEntry {
   title?: string;
+  /** Conditions of the TOC entry (Flare: Conditions="Set.Tag, ..."). */
+  conditions?: string;
   /** Absolute path of the linked file (topic or nested .fltoc). */
   link?: string;
   children: TocEntry[];
@@ -241,12 +243,17 @@ export function parseFlvar(xml: string, lang = 'en-us', now = new Date()): Map<s
 }
 
 /** Parse a .fltoc file. Links are resolved to absolute paths. */
-export function parseToc(tocFile: string, project: FlareProject): TocEntry[] {
+/**
+ * Entries of a .fltoc. With `dropped`, entries whose conditions are filtered out are left
+ * out together with their children (as Flare does for a target).
+ */
+export function parseToc(tocFile: string, project: FlareProject, dropped?: (conditions: string | undefined) => boolean): TocEntry[] {
   const $ = cheerio.load(decodeText(readFileSync(tocFile)), { xml: true });
   const walk = (parent: any): TocEntry[] =>
     $(parent)
       .children('TocEntry')
       .toArray()
+      .filter((el) => !dropped?.($(el).attr('Conditions') ?? $(el).attr('conditions')))
       .map((el) => {
         const title = $(el).attr('Title');
         let link = $(el).attr('Link');
@@ -254,7 +261,8 @@ export function parseToc(tocFile: string, project: FlareProject): TocEntry[] {
           link = safeDecodeUri(link.split('#')[0]).replace(/\\/g, '/');
           link = nfc(link.startsWith('/') ? join(project.root, link) : resolve(dirname(tocFile), link));
         }
-        return { title, link, children: walk(el) };
+        const conditions = $(el).attr('Conditions') ?? $(el).attr('conditions') ?? undefined;
+        return { title, link, conditions, children: walk(el) };
       });
   return walk($('CatapultToc').get(0));
 }

@@ -14,7 +14,7 @@
 import type { AnyNode, Element } from 'domhandler';
 import { existsSync } from 'fs';
 import { dirname, extname } from 'path';
-import { isExcludedBy, parseHtml } from './preprocess';
+import { conditionFilter, parseHtml } from './preprocess';
 import type { GlossaryEntry, ImageSize } from './project';
 import {
   admonOf,
@@ -55,6 +55,8 @@ export interface WritersideEnv {
   imageClassSizes?: Map<string, ImageSize>;
   glossary?: GlossaryEntry[];
   excludeConditions?: string[];
+  /** "Include only" condition tags (see isExcludedBy). */
+  includeConditions?: string[];
   /** Dropdowns become collapsible chapters (default true). */
   collapsible?: boolean;
 }
@@ -486,9 +488,9 @@ export class FlareWritersideConverter {
   }
 
   private glossary(el: Element, ctx: Ctx): Block[] {
-    const exclude = new Set(this.env.excludeConditions ?? []);
+    const dropped = conditionFilter(this.env);
     const entries = (this.env.glossary ?? [])
-      .filter((e) => !isExcludedBy(e.conditions, exclude))
+      .filter((e) => !dropped(e.conditions))
       .sort((a, b) => a.terms[0].localeCompare(b.terms[0], undefined, { sensitivity: 'base' }));
     if (!entries.length) return [];
     const headings = /mc-glossary-headings\s*:\s*true/i.test(el.attribs.style || '');

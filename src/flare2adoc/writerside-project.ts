@@ -10,13 +10,15 @@
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, resolve } from 'path';
 import { walkMedia, walkTopics } from './files';
-import { anchorTexts, clearCache, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
+import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
 import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type TocEntry } from './project';
 import { fsPath, nfc, relPosix, slug, writersideId } from './util';
 import { FlareWritersideConverter, type WritersideEnv } from './writerside';
 
 export interface WritersideProjectOptions {
   excludeConditions?: string[];
+  /** "Include only": every other condition tag counts as excluded (an included tag wins). */
+  includeConditions?: string[];
   /** Dropdowns as collapsible chapters (default true). */
   collapsible?: boolean;
   /** One instance (.tree) per Flare TOC (default true). */
@@ -98,7 +100,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
     missingMedia: [],
     warnings: [],
   };
-  const loadOpts = { excludeConditions: options.excludeConditions, warn: (m: string) => report.warnings.push(m) };
+  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors
   const titles = new Map<string, string>();
@@ -179,6 +181,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
       imageClassSizes,
       glossary,
       excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
       collapsible: options.collapsible,
     };
     const res = new FlareWritersideConverter(env).convert(loadDoc(f, loadOpts).body);
@@ -241,6 +244,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
     report.instances.push(join(outDir, file));
   };
 
+  const dropped = conditionFilter(options);
   if (options.instances !== false && project.tocs.length) {
     for (const toc of project.tocs) {
       const used = new Set<string>();
@@ -255,7 +259,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
           const link = e.link;
           if (link && extname(link).toLowerCase() === '.fltoc' && existsSync(link) && !seenTocs.has(link)) {
             seenTocs.add(link);
-            lines.push(...walk(parseToc(link, project), depth), ...walk(e.children, depth));
+            lines.push(...walk(parseToc(link, project, dropped), depth), ...walk(e.children, depth));
             continue;
           }
           const file = link && isTopicFile(link) ? report.topicFiles.get(link) : undefined;
@@ -267,14 +271,18 @@ export function convertProjectToWriterside(input: string, outDir: string, option
             if (kids.length) lines.push(...kids, `${pad}</toc-element>`);
           } else {
             const title = /System\.LinkedTitle/.test(e.title || '') ? '' : resolveTitle(e.title);
-            const kids = walk(e.children, depth + 1);
-            if (title && kids.length) lines.push(`${pad}<toc-element toc-title="${xml(title)}">`, ...kids, `${pad}</toc-element>`);
-            else if (kids.length) lines.push(...walk(e.children, depth));
+            if (title) {
+              const kids = walk(e.children, depth + 1);
+              if (kids.length) lines.push(`${pad}<toc-element toc-title="${xml(title)}">`, ...kids, `${pad}</toc-element>`);
+            } else {
+              // no title: the children move up one level (walked once, so `used` stays right)
+              lines.push(...walk(e.children, depth));
+            }
           }
         }
         return lines;
       };
-      const body = walk(parseToc(toc, project), 1);
+      const body = walk(parseToc(toc, project, dropped), 1);
       if (start) writeTree(basename(toc, extname(toc)), body, start);
     }
   }
@@ -317,7 +325,7 @@ export function convertTopicFileToWriterside(file: string, options: WritersidePr
   const abs = nfc(resolve(file));
   const project: FlareProject = loadProject(abs);
   const warnings: string[] = [];
-  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m) => warnings.push(m) });
   return convertSingle(doc, project, options, warnings, true);
 }
 
@@ -328,7 +336,7 @@ export function convertTopicHtmlToWriterside(
 ): WritersideTopicResult {
   const fake = resolve('/flare-upload', options.fileName || 'topic.htm');
   const warnings: string[] = [];
-  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m) => warnings.push(m) });
   const project: FlareProject = {
     root: dirname(fake),
     contentRoot: dirname(fake),
@@ -363,6 +371,7 @@ function convertSingle(
     imageClassSizes: inProject ? loadImageClassSizes(project.contentRoot) : undefined,
     glossary: inProject ? loadGlossary(project.root) : undefined,
     excludeConditions: options.excludeConditions,
+    includeConditions: options.includeConditions,
     collapsible: options.collapsible,
   }).convert(doc.body);
   return {

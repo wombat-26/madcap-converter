@@ -42,6 +42,7 @@ jest.mock('@/lib/condition-presets', () => {
   ]
 
   return {
+    matchPresetConditions: jest.requireActual('@/lib/condition-presets').matchPresetConditions,
     ConditionPresetManager: {
       getAllPresets: jest.fn(() => mockPresets),
       getLastUsedPreset: jest.fn(() => null),
@@ -502,6 +503,50 @@ describe('ConditionSelectionModal', () => {
       expect(draftCheckbox).toBeChecked()
       expect(internalCheckbox).toBeChecked()
       expect(betaCheckbox).not.toBeChecked()
+    })
+  })
+
+  describe('Include only', () => {
+    it('sends only the included tags, and no exclusions', async () => {
+      render(
+        <ConditionSelectionModal
+          isOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          analysisResult={mockAnalysisResult}
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: /Include Only/i }))
+      await userEvent.click(screen.getByRole('checkbox', { name: /Beta/i }))
+      await userEvent.click(screen.getByRole('button', { name: 'Continue with Selection' }))
+      expect(mockOnConfirm).toHaveBeenCalledWith({ excludeConditions: [], includeConditions: [expect.stringMatching(/Beta/)] })
+    })
+
+    it('cannot be confirmed without an included tag', async () => {
+      render(
+        <ConditionSelectionModal
+          isOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          analysisResult={mockAnalysisResult}
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: /Include Only/i }))
+      expect(screen.getByRole('button', { name: 'Continue with Selection' })).toBeDisabled()
+      expect(screen.getByText('Select at least one condition to include.')).toBeInTheDocument()
+    })
+
+    it('exclude mode sends no include list', async () => {
+      render(
+        <ConditionSelectionModal
+          isOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          analysisResult={mockAnalysisResult}
+        />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Continue with Selection' }))
+      expect(mockOnConfirm).toHaveBeenCalledWith(expect.objectContaining({ includeConditions: [] }))
     })
   })
 })

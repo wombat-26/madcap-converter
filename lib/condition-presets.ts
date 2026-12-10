@@ -9,6 +9,27 @@ export interface ConditionPreset {
   updatedAt: string
 }
 
+/** Lower case, letters and digits only: "Print-Only", "PrintOnly" and "print only" are the same. */
+function presetKey(name: string): string {
+  return name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+}
+
+/**
+ * The project's condition tags ("Set.Tag") that a preset names. Built-in presets use plain
+ * names such as "Draft" or "Print-Only"; they match a tag with that name in any condition set
+ * ("Status.Draft", "Default.PrintOnly"). Full names ("Status.Draft", from saved presets) match exactly.
+ */
+export function matchPresetConditions(names: string[], available: string[]): string[] {
+  const keys = new Set(names.map(presetKey))
+  const exact = new Set(names)
+  return available.filter((c) => {
+    if (exact.has(c)) return true
+    const dot = c.indexOf('.')
+    const tag = dot >= 0 ? c.slice(dot + 1) : c
+    return keys.has(presetKey(c)) || keys.has(presetKey(tag))
+  })
+}
+
 export const BUILTIN_PRESETS: ConditionPreset[] = [
   {
     id: 'production',
@@ -37,9 +58,11 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
   {
     id: 'print-output',
     name: 'Print Output',
-    description: 'Exclude online-only content and include print-specific content',
-    excludeConditions: ['Online-Only', 'OnlineOnly', 'Hidden', 'Internal'],
-    includeConditions: ['Print-Only', 'PrintOnly'],
+    description: 'Exclude online-only and internal content',
+    // exclude only, like a Flare print target: an "include only" list would also drop all content
+    // with other tags (status tags etc.), which a Flare target keeps
+    excludeConditions: ['Online-Only', 'OnlineOnly', 'Online Help', 'Online', 'Hidden', 'Internal'],
+    includeConditions: [],
     isBuiltIn: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
