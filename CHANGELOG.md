@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer resets to them.
 - Conditions on TOC entries (`Conditions="…"` in `.fltoc`) are applied to books and Writerside instances.
 - Writerside instances: children of a TOC entry without title and topic were walked twice.
+- Preset *Print Output* now only excludes (online-only, internal). With its include list it switched to
+  *Include only* and dropped all content with other tags. Presets that name exclusions always start in
+  *Exclude*; only presets with nothing but tags to keep (*Draft Review*, *Maintenance Review*) use *Include only*.
+
+### Tests
+- `tests/flare-target-semantics.test.ts`: condition semantics as checked against a Flare PDF build of a real
+  project (Spend EN, 97 % of the book's text lines found in Flare's PDF): a Flare target's `include[]` does not
+  restrict, tags it does not mention stay; *Include only* is stricter.
 
 ### Added
 - **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
