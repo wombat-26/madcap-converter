@@ -112,6 +112,10 @@ function HelpEnglish() {
                 If your documentation team needs support moving to docs-as-code and CI, I would be glad to get to know you.
                 Email: <a href="mailto:meckardt@me.com" className="text-primary underline underline-offset-2 hover:no-underline">meckardt@me.com</a>
               </p>
+              <p>
+                Matthias Eckardt –{' '}
+                <a href="https://wombat-26.github.io/me/cv-english.html" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">CV</a>
+              </p>
             </section>
           </div>
   )
@@ -198,6 +202,10 @@ function HelpGerman() {
               <p>
                 Wenn Sie in Ihrer Dokuabteilung Unterstützung beim Wechsel zu Docs-as-Code und CI brauchen, freue ich mich über
                 ein Kennenlernen. E-Mail: <a href="mailto:meckardt@me.com" className="text-primary underline underline-offset-2 hover:no-underline">meckardt@me.com</a>
+              </p>
+              <p>
+                Matthias Eckardt –{' '}
+                <a href="https://wombat-26.github.io/me/" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">Lebenslauf</a>
               </p>
             </section>
           </div>
