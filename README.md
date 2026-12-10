@@ -128,6 +128,54 @@ only remaining findings are links and images that are already broken in the Flar
 
 ---
 
+## ⚠️ Known limitations / not yet supported (December 2026)
+
+What the converter cannot do (yet), so you know where manual work remains.
+
+### Flare projects
+* **Targets (`.fltar`) are not read.** Conditions to exclude are chosen in the condition dialog (or with
+  `--exclude`), not taken from a Flare target; target-specific variable overrides are ignored.
+* **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related
+  topics, relationship tables (`.flrtb`), mini-TOC, breadcrumbs, search bar, menu, topic toolbar, QR codes,
+  micro content and other skin/output proxies are removed without replacement.
+* **Glossary:** a separate glossary document (`glossary.adoc`) exists for AsciiDoc only; Writerside gets the
+  glossary topics where Flare shows them, no Writerside glossary file.
+* **Skins, page layouts, master pages, stylesheets** (`.flskn`, `.flpgl`, `.flmsp`, CSS) are not converted; the
+  stylesheet is only read for image sizes.
+* **Broken sources stay broken:** links to missing topics/anchors and missing images are reported (Writerside:
+  missing images become comments); they are not repaired.
+* **Single topics** (Single File tab, or a topic without its project) cannot resolve variables, snippets outside
+  the upload or TOCs – drop the whole project folder (with `Content` and `Project`).
+
+### Word (.docx)
+* **Real Word fields are not converted to variables:** `DOCPROPERTY`, `DOCVARIABLE` and content controls bound
+  to document properties come out as their last displayed value (plain text).
+* **Template syntax:** only simple placeholders `{{ name }}` become variables (value = the placeholder itself);
+  loops, conditions and dotted names (`{% for … %}`, `{{ item.name }}`, `{$ … }`) stay text.
+* **Chapters:** topics are split at the two highest heading levels (not configurable). Without heading styles
+  only bold paragraphs that start with a chapter number (`1. …`, `2.1 …`) count as headings; a title inside a
+  table is not recognised as document title.
+* **Code detection** for normal paragraphs is heuristic (paths, URLs with a path, `GET /…`, `curl …`,
+  JSON/XML); other code in normal paragraphs stays text unless it uses a code style (`Code`, `HTML Preformatted`,
+  `Source Code`).
+* Not supported: legacy `.doc`, equations (OMML), comments, headers/footers, SmartArt and charts (only their
+  fallback picture, if any); tracked changes are not marked as changes.
+
+### Web app (Netlify)
+* **Upload limit:** the text of a project must stay below about 4 MB compressed and the conversion below 60 s per
+  request; larger projects need a local run (`npm run dev`) or the CLI. Pictures stay in the browser and do not
+  count.
+* **Live progress** (SSE) is unreliable on hosted functions; the result is complete when the ZIP downloads.
+* **Languages:** the interface is German and English; messages coming from the server (conversion errors,
+  warnings in the progress view) are English only.
+* **Word in the browser:** very large Word files are converted in the browser's memory and can be slow.
+
+### General
+* **Output formats:** AsciiDoc and Writerside Markdown only (no DITA, no plain Markdown/GFM flavour, no PDF/HTML
+  rendering – use Asciidoctor or Writerside for that).
+
+---
+
 
 ## 🌟 Features
 
