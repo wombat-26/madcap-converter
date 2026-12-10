@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useConversionStore } from '@/stores/useConversionStore'
 import { useNotificationStore } from '@/stores/useNotificationStore'
+import { t } from '@/lib/i18n'
 import { ProgressEvent, ProgressEventType } from '@/services/progress-types'
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error' | 'reconnecting' | 'fallback'
@@ -94,14 +95,14 @@ export function useProgressStream(
       case 'conversion_start':
         initializeProcessingState(event.sessionId)
         if (data.message) {
-          info('Conversion started', data.message)
+          info(t('Conversion started'), data.message)
         }
         break
 
       case 'file_start':
         if (data.currentFile) {
           setCurrentFile(data.currentFile)
-          info('Processing file', `Starting: ${data.currentFile}`)
+          info(t('Processing file'), t('Starting: {name}', { name: data.currentFile }))
         }
         break
 
@@ -117,7 +118,7 @@ export function useProgressStream(
       case 'file_complete':
         if (data.currentFile) {
           addCompletedFile(data.currentFile)
-          success('File completed', `Processed: ${data.currentFile}`)
+          success(t('File completed'), t('Processed: {name}', { name: data.currentFile }))
         }
         if (data.overallPercentage !== undefined) {
           setUploadProgress(data.overallPercentage)
@@ -130,7 +131,7 @@ export function useProgressStream(
       case 'file_error':
         if (data.error) {
           addError(data.error)
-          showError('File processing error', data.error)
+          showError(t('File processing error'), data.error)
         }
         break
 
@@ -150,8 +151,8 @@ export function useProgressStream(
         }
         
         success(
-          'Conversion completed', 
-          `Successfully converted ${data.totalFiles || 0} files`
+          t('Conversion completed'),
+          t('Successfully converted {count} files', { count: data.totalFiles || 0 })
         )
         
         console.log(`✅ [Progress Stream] Processing state set to completed with completedFiles: ${data.completedFiles}`);
@@ -184,7 +185,7 @@ export function useProgressStream(
         
         if (data.error) {
           addError(data.error)
-          showError('Conversion failed', data.error)
+          showError(t('Conversion failed'), data.error)
         }
         
         // Update processing state to error
@@ -199,7 +200,7 @@ export function useProgressStream(
 
       case 'session_expired':
         setConnectionStatus('disconnected')
-        warning('Session expired', 'The conversion session has expired')
+        warning(t('Session expired'), t('The conversion session has expired'))
         // Use direct cleanup instead of disconnect callback to avoid circular dependency
         if (eventSourceRef.current) {
           eventSourceRef.current.close();

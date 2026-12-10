@@ -1,7 +1,7 @@
 {
   "name": "madcap-converter",
   "version": "1.2.0",
-  "build": 20,
+  "build": 24,
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",

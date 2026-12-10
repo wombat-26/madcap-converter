@@ -37,6 +37,7 @@ import {
   ChevronUp
 } from 'lucide-react'
 import { ConditionPresetManager, ConditionPreset } from '@/lib/condition-presets'
+import { useT } from '@/lib/i18n'
 
 // Helper component for highlighted text
 const HighlightedText: React.FC<{ text: string; searchTerm: string }> = ({ text, searchTerm }) => {
@@ -129,6 +130,7 @@ export function ConditionSelectionModal({
   analysisResult,
   isLoading = false
 }: ConditionSelectionModalProps) {
+  const t = useT()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedMode, setSelectedMode] = useState<'exclude' | 'include'>('exclude')
   const [excludeConditions, setExcludeConditions] = useState<Set<string>>(new Set())
@@ -463,14 +465,14 @@ export function ConditionSelectionModal({
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Analyzing MadCap Conditions...</DialogTitle>
+            <DialogTitle>{t('Analyzing MadCap Conditions...')}</DialogTitle>
             <DialogDescription>
-              Discovering and categorizing conditions in your MadCap files.
+              {t('Discovering and categorizing conditions in your MadCap files.')}
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-            <span className="ml-3 text-muted-foreground">Analyzing conditions...</span>
+            <span className="ml-3 text-muted-foreground">{t('Analyzing conditions...')}</span>
           </div>
         </DialogContent>
       </Dialog>
@@ -495,10 +497,9 @@ export function ConditionSelectionModal({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-4xl max-h-[90vh] w-[95vw] sm:w-full flex flex-col">
         <DialogHeader>
-          <DialogTitle>Select MadCap Conditions</DialogTitle>
+          <DialogTitle>{t('Select MadCap Conditions')}</DialogTitle>
           <DialogDescription>
-            Found {analysisResult.totalConditions} conditions in {analysisResult.filesAnalyzed} files. 
-            Choose which conditions to include or exclude from conversion.
+            {t('Found {conditions} conditions in {files} files. Choose which conditions to include or exclude from conversion.', { conditions: analysisResult.totalConditions, files: analysisResult.filesAnalyzed })}
           </DialogDescription>
         </DialogHeader>
 
@@ -507,12 +508,12 @@ export function ConditionSelectionModal({
           <div className="flex flex-col sm:flex-row sm:items-center space-y-2 sm:space-y-0 sm:space-x-4 p-4 bg-muted/30 rounded-lg">
             <div className="flex items-center space-x-2">
               <Bookmark className="h-4 w-4 text-muted-foreground" />
-              <Label className="text-sm font-medium">Preset:</Label>
+              <Label className="text-sm font-medium">{t('Preset:')}</Label>
             </div>
             <div className="flex-1">
               <Select value={selectedPresetId} onValueChange={handlePresetSelect}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Choose a preset..." />
+                  <SelectValue placeholder={t('Choose a preset...')} />
                 </SelectTrigger>
                 <SelectContent>
                   {availablePresets.map(preset => (
@@ -520,8 +521,8 @@ export function ConditionSelectionModal({
                       <div className="flex items-center space-x-2">
                         <span>{preset.icon}</span>
                         <div>
-                          <div className="font-medium">{preset.name}</div>
-                          <div className="text-xs text-muted-foreground">{preset.description}</div>
+                          <div className="font-medium">{t(preset.name)}</div>
+                          <div className="text-xs text-muted-foreground">{t(preset.description)}</div>
                         </div>
                       </div>
                     </SelectItem>
@@ -536,14 +537,14 @@ export function ConditionSelectionModal({
               className="shrink-0"
             >
               <Plus className="h-4 w-4 mr-1" />
-              Save
+              {t('Save')}
             </Button>
           </div>
 
           {/* Mode Selection and Search */}
           <div className="flex flex-col sm:flex-row sm:items-center space-y-4 sm:space-y-0 sm:space-x-4">
             <div className="flex items-center space-x-2">
-              <Label htmlFor="mode-exclude" className="text-sm font-medium">Mode:</Label>
+              <Label htmlFor="mode-exclude" className="text-sm font-medium">{t('Mode:')}</Label>
               <div className="flex items-center space-x-1">
                 <Button
                   variant={selectedMode === 'exclude' ? 'default' : 'outline'}
@@ -551,7 +552,7 @@ export function ConditionSelectionModal({
                   onClick={() => setSelectedMode('exclude')}
                 >
                   <EyeOff className="h-4 w-4 mr-1" />
-                  Exclude ({excludeConditions.size})
+                  {t('Exclude ({count})', { count: excludeConditions.size })}
                 </Button>
                 <Button
                   variant={selectedMode === 'include' ? 'default' : 'outline'}
@@ -559,7 +560,7 @@ export function ConditionSelectionModal({
                   onClick={() => setSelectedMode('include')}
                 >
                   <Eye className="h-4 w-4 mr-1" />
-                  Include Only ({includeConditions.size})
+                  {t('Include Only ({count})', { count: includeConditions.size })}
                 </Button>
               </div>
             </div>
@@ -568,7 +569,7 @@ export function ConditionSelectionModal({
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Search conditions..."
+                  placeholder={t('Search conditions...')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-8 w-full"
@@ -586,7 +587,7 @@ export function ConditionSelectionModal({
             >
               <div className="flex items-center space-x-2">
                 <HelpCircle className="h-4 w-4" />
-                <span>Keyboard Shortcuts</span>
+                <span>{t('Keyboard Shortcuts')}</span>
               </div>
               {showKeyboardHelp ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </button>
@@ -596,35 +597,35 @@ export function ConditionSelectionModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <div className="space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Select All:</span>
+                      <span className="text-muted-foreground">{t('Select All:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Ctrl+A</kbd>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Deselect All:</span>
+                      <span className="text-muted-foreground">{t('Deselect All:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Ctrl+D</kbd>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Reset:</span>
+                      <span className="text-muted-foreground">{t('Reset:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Ctrl+R</kbd>
                     </div>
                   </div>
                   <div className="space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Confirm:</span>
+                      <span className="text-muted-foreground">{t('Confirm:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Ctrl+Enter</kbd>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Close:</span>
+                      <span className="text-muted-foreground">{t('Close:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Escape</kbd>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Presets:</span>
+                      <span className="text-muted-foreground">{t('Presets:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">1-6</kbd>
                     </div>
                   </div>
                 </div>
                 <div className="text-xs text-muted-foreground mt-2 pt-2 border-t">
-                  <p>💡 <strong>Tip:</strong> Use keyboard shortcuts for faster condition selection. Shortcuts don't work when typing in input fields.</p>
+                  <p>💡 <strong>{t('Tip:')}</strong> {t("Use keyboard shortcuts for faster condition selection. Shortcuts don't work when typing in input fields.")}</p>
                 </div>
               </div>
             )}
@@ -634,10 +635,10 @@ export function ConditionSelectionModal({
           <div className="border rounded-lg p-3 space-y-3">
             {/* Bulk Pattern Selection */}
             <div className="flex flex-col sm:flex-row sm:items-center space-y-2 sm:space-y-0 sm:space-x-2">
-              <Label className="text-sm font-medium shrink-0">Bulk Pattern:</Label>
+              <Label className="text-sm font-medium shrink-0">{t('Bulk Pattern:')}</Label>
               <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-2">
                 <Input
-                  placeholder="e.g., ^(deprecated|draft).*$ or *beta*"
+                  placeholder={t('e.g., ^(deprecated|draft).*$ or *beta*')}
                   value={bulkPattern}
                   onChange={(e) => setBulkPattern(e.target.value)}
                   className="text-sm"
@@ -650,7 +651,7 @@ export function ConditionSelectionModal({
                   disabled={!bulkPattern.trim()}
                   className="shrink-0"
                 >
-                  Apply
+                  {t('Apply')}
                 </Button>
               </div>
             </div>
@@ -660,10 +661,10 @@ export function ConditionSelectionModal({
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-2 sm:space-y-0 text-sm bg-muted/30 rounded p-2">
                 <div className="flex flex-col sm:flex-row sm:items-center space-y-1 sm:space-y-0 sm:space-x-4">
                   <div>
-                    <span className="font-medium">Impact:</span> {impactPreview.affectedFiles}/{impactPreview.totalFiles} files ({impactPreview.impactPercentage}%)
+                    <span className="font-medium">{t('Impact:')}</span> {t('{affected}/{total} files ({percent}%)', { affected: impactPreview.affectedFiles, total: impactPreview.totalFiles, percent: impactPreview.impactPercentage })}
                   </div>
                   <div>
-                    <span className="font-medium">Conditions:</span> {impactPreview.affectedConditions} {impactPreview.mode}d
+                    <span className="font-medium">{t('Conditions:')}</span> {impactPreview.affectedConditions} {impactPreview.mode === 'exclude' ? t('excluded') : t('included')}
                   </div>
                 </div>
                 <Button
@@ -672,7 +673,7 @@ export function ConditionSelectionModal({
                   onClick={() => setShowImpactPreview(!showImpactPreview)}
                   className="h-6 px-2"
                 >
-                  {showImpactPreview ? 'Hide' : 'Show'} Preview
+                  {showImpactPreview ? t('Hide Preview') : t('Show Preview')}
                 </Button>
               </div>
             )}
@@ -691,7 +692,7 @@ export function ConditionSelectionModal({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-2">
                         <IconComponent className="h-4 w-4 text-muted-foreground" />
-                        <h3 className="text-sm font-semibold">{categoryLabels[category as keyof typeof categoryLabels]}</h3>
+                        <h3 className="text-sm font-semibold">{t(categoryLabels[category as keyof typeof categoryLabels])}</h3>
                         <Badge variant="secondary" className="text-xs">
                           {conditions.length}
                         </Badge>
@@ -705,7 +706,7 @@ export function ConditionSelectionModal({
                           className="text-xs h-7"
                         >
                           <CheckSquare className="h-3 w-3 mr-1" />
-                          All
+                          {t('All')}
                         </Button>
                         <Button
                           variant="ghost"
@@ -715,13 +716,13 @@ export function ConditionSelectionModal({
                           className="text-xs h-7"
                         >
                           <Square className="h-3 w-3 mr-1" />
-                          None
+                          {t('None')}
                         </Button>
                       </div>
                     </div>
                     
                     <p className="text-xs text-muted-foreground pl-6">
-                      {categoryDescriptions[category as keyof typeof categoryDescriptions]}
+                      {t(categoryDescriptions[category as keyof typeof categoryDescriptions])}
                     </p>
                     
                     <div className="space-y-2 pl-6">
@@ -747,17 +748,17 @@ export function ConditionSelectionModal({
                               </Label>
                               {conditionInfo.isDeprecated && (
                                 <Badge variant="destructive" className="text-xs">
-                                  Deprecated
+                                  {t('Deprecated')}
                                 </Badge>
                               )}
                               <Badge variant="outline" className="text-xs">
-                                {conditionInfo.usage} files
+                                {t('{count} files', { count: conditionInfo.usage })}
                               </Badge>
                             </div>
                             {conditionInfo.description && (
                               <p className="text-xs text-muted-foreground">
                                 <HighlightedText 
-                                  text={conditionInfo.description} 
+                                  text={conditionInfo.description.startsWith('Custom condition: ') ? t('Custom condition: {name}', { name: conditionInfo.description.slice(18) }) : t(conditionInfo.description)} 
                                   searchTerm={searchQuery} 
                                 />
                               </p>
@@ -777,17 +778,17 @@ export function ConditionSelectionModal({
 
         <DialogFooter className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
           <div className="text-sm text-muted-foreground text-center sm:text-left">
-            {selectedMode === 'exclude' ? 'Excluding' : 'Including only'}: {totalSelected} condition{totalSelected !== 1 ? 's' : ''}
+            {selectedMode === 'exclude' ? t('Excluding: {count} condition(s)', { count: totalSelected }) : t('Including only: {count} condition(s)', { count: totalSelected })}
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-2">
             <Button variant="outline" onClick={handleReset}>
-              Reset to Recommended
+              {t('Reset to Recommended')}
             </Button>
             <Button variant="outline" onClick={onClose}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button onClick={handleConfirm}>
-              Continue with Selection
+              {t('Continue with Selection')}
             </Button>
           </div>
         </DialogFooter>
@@ -797,29 +798,29 @@ export function ConditionSelectionModal({
       {showSavePresetDialog && (
         <DialogContent className="w-[95vw] sm:w-full sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Save Condition Preset</DialogTitle>
+            <DialogTitle>{t('Save Condition Preset')}</DialogTitle>
             <DialogDescription>
-              Save your current condition selection as a reusable preset
+              {t('Save your current condition selection as a reusable preset')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="preset-name">Preset Name</Label>
+              <Label htmlFor="preset-name">{t('Preset Name')}</Label>
               <Input
                 id="preset-name"
                 value={newPresetName}
                 onChange={(e) => setNewPresetName(e.target.value)}
-                placeholder="e.g., My Custom Filter"
+                placeholder={t('e.g., My Custom Filter')}
                 className="w-full"
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="preset-description">Description (optional)</Label>
+              <Label htmlFor="preset-description">{t('Description (optional)')}</Label>
               <Input
                 id="preset-description"
                 value={newPresetDescription}
                 onChange={(e) => setNewPresetDescription(e.target.value)}
-                placeholder="Brief description of what this preset does"
+                placeholder={t('Brief description of what this preset does')}
                 className="w-full"
               />
             </div>
@@ -838,14 +839,14 @@ export function ConditionSelectionModal({
               }}
               className="w-full sm:w-auto"
             >
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button 
               onClick={handleSavePreset}
               disabled={!newPresetName.trim()}
               className="w-full sm:w-auto"
             >
-              Save Preset
+              {t('Save Preset')}
             </Button>
           </DialogFooter>
         </DialogContent>

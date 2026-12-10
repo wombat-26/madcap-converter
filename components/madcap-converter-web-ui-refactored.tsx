@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { HelpDialog } from '@/components/HelpDialog'
+import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { useT } from '@/lib/i18n'
 import { 
   FileText, 
   Settings, 
@@ -80,6 +82,7 @@ export default function MadCapConverterWebUI() {
   
   const { preferences, toggleAdvancedOptions } = useSettingsStore()
   const { success, error: showError, warning, info } = useNotificationStore()
+  const t = useT()
   
   // Single file state (for single file tab)
   const [singleFile, setSingleFile] = useState<File[]>([])
@@ -111,10 +114,10 @@ export default function MadCapConverterWebUI() {
         startIn: 'documents'
       })
       setSelectedOutputDir(dirHandle)
-      info('Output directory selected', `Files will be saved to: ${dirHandle.name}`)
+      info(t('Output directory selected'), t('Files will be saved to: {name}', { name: dirHandle.name }))
     } catch (err) {
       if ((err as any).name !== 'AbortError') {
-        showError('Failed to select directory', 'Please try again or download as ZIP instead.')
+        showError(t('Failed to select directory'), t('Please try again or download as ZIP instead.'))
       }
     }
   }
@@ -126,12 +129,12 @@ export default function MadCapConverterWebUI() {
   const convertWordFile = async (file: File) => {
     const base = file.name.replace(WORD_RX, '')
     try {
-      info('Converting Word document', file.name)
+      info(t('Converting Word document'), file.name)
       // one topic per chapter, with a TOC (book / instance tree)
       const word = await expandWordFiles([file], [file.name])
       const upload = await buildUploadBundle(word.files, word.paths)
       if (upload.bundle.size > MAX_BUNDLE_BYTES) {
-        throw new Error(`The text of ${file.name} is too large for the server (${(upload.bundle.size / 1048576).toFixed(1)} MB).`)
+        throw new Error(t('The text of {name} is too large for the server ({size} MB).', { name: file.name, size: (upload.bundle.size / 1048576).toFixed(1) }))
       }
       const formData = new FormData()
       formData.append('bundle', upload.bundle, 'upload.zip')
@@ -141,7 +144,7 @@ export default function MadCapConverterWebUI() {
       try {
         response = await fetch('/api/batch-convert', { method: 'POST', body: formData })
       } catch {
-        throw new Error('The server did not answer.')
+        throw new Error(t('The server did not answer.'))
       }
       if (!response.ok) {
         const text = await response.text()
@@ -158,15 +161,15 @@ export default function MadCapConverterWebUI() {
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-      success('Conversion successful', `${file.name} converted${restored ? ` with ${restored} pictures` : ''} – ${base}.zip downloaded.`)
+      success(t('Conversion successful'), restored ? t('{name} converted with {count} pictures – {zip} downloaded.', { name: file.name, count: restored, zip: `${base}.zip` }) : t('{name} converted – {zip} downloaded.', { name: file.name, zip: `${base}.zip` }))
     } catch (error) {
-      showError('Conversion failed', error instanceof Error ? error.message : 'Unknown error occurred')
+      showError(t('Conversion failed'), error instanceof Error ? error.message : t('Unknown error occurred'))
     }
   }
 
   const convertSingleFile = async () => {
     if (!singleFile[0]) {
-      warning('No file selected', 'Please select a file to convert.')
+      warning(t('No file selected'), t('Please select a file to convert.'))
       return
     }
 
@@ -188,7 +191,7 @@ export default function MadCapConverterWebUI() {
 
       if (!response.ok) {
         const errorData = await response.json()
-        throw new Error(errorData.error || 'Conversion failed')
+        throw new Error(errorData.error || t('Conversion failed'))
       }
 
       // Server returns JSON with content; extract and create a blob
@@ -228,16 +231,16 @@ export default function MadCapConverterWebUI() {
         URL.revokeObjectURL(glossUrl)
       }
 
-      success('Conversion successful', `${singleFile[0].name} has been converted successfully.`)
+      success(t('Conversion successful'), t('{name} has been converted successfully.', { name: singleFile[0].name }))
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
-      showError('Conversion failed', errorMessage)
+      const errorMessage = error instanceof Error ? error.message : t('Unknown error occurred')
+      showError(t('Conversion failed'), errorMessage)
     }
   }
 
   const convertText = async () => {
     if (!inputText.trim()) {
-      warning('No text entered', 'Please enter some text to convert.')
+      warning(t('No text entered'), t('Please enter some text to convert.'))
       return
     }
 
@@ -254,7 +257,7 @@ export default function MadCapConverterWebUI() {
 
       if (!response.ok) {
         const errorData = await response.json()
-        throw new Error(errorData.error || 'Conversion failed')
+        throw new Error(errorData.error || t('Conversion failed'))
       }
 
       const data = await response.json()
@@ -270,10 +273,10 @@ export default function MadCapConverterWebUI() {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
 
-      success('Conversion successful', 'Your text has been converted successfully.')
+      success(t('Conversion successful'), t('Your text has been converted successfully.'))
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
-      showError('Conversion failed', errorMessage)
+      const errorMessage = error instanceof Error ? error.message : t('Unknown error occurred')
+      showError(t('Conversion failed'), errorMessage)
     }
   }
 
@@ -292,7 +295,7 @@ export default function MadCapConverterWebUI() {
 
   const convertBatchFiles = async () => {
     if (files.length === 0) {
-      warning('No files selected', 'Please select files to convert.')
+      warning(t('No files selected'), t('Please select files to convert.'))
       return
     }
 
@@ -391,7 +394,7 @@ export default function MadCapConverterWebUI() {
       
       // No artificial delay needed - SessionReadyManager handles synchronization
 
-      info('Starting conversion', `Converting ${files.length} files...`)
+      info(t('Starting conversion'), t('Converting {count} files...', { count: files.length }))
 
       // text files + picture stubs as one compressed bundle; pictures stay in the browser
       // (hosted functions take only a few MB per request)
@@ -400,9 +403,11 @@ export default function MadCapConverterWebUI() {
       const upload = await buildUploadBundle(expanded.files, expanded.paths)
       if (upload.bundle.size > MAX_BUNDLE_BYTES) {
         throw new Error(
-          `The project's text files are ${(upload.bundle.size / 1048576).toFixed(1)} MB compressed, more than the server accepts ` +
-          `(${(MAX_BUNDLE_BYTES / 1048576).toFixed(1)} MB). Convert it locally (npm run dev) or with the CLI: ` +
-          `npx tsx src/flare2adoc/cli.ts <project> <out>`
+          t("The project's text files are {size} MB compressed, more than the server accepts ({max} MB). Convert it locally (npm run dev) or with the CLI: {cli}", {
+            size: (upload.bundle.size / 1048576).toFixed(1),
+            max: (MAX_BUNDLE_BYTES / 1048576).toFixed(1),
+            cli: 'npx tsx src/flare2adoc/cli.ts <project> <out>',
+          })
         )
       }
       const formData = new FormData()
@@ -429,8 +434,10 @@ export default function MadCapConverterWebUI() {
       } catch (networkError) {
         // the browser only says "Load failed" / "Failed to fetch" when the server drops the request
         throw new Error(
-          `The server did not answer (upload ${(upload.bundle.size / 1048576).toFixed(1)} MB, ${upload.textFiles} text files). ` +
-          `Hosted functions stop at about 4.5 MB and 60 s; drop the project folder without Output, or convert locally.`
+          t('The server did not answer (upload {size} MB, {count} text files). Hosted functions stop at about 4.5 MB and 60 s; drop the project folder without Output, or convert locally.', {
+            size: (upload.bundle.size / 1048576).toFixed(1),
+            count: upload.textFiles,
+          })
         )
       }
 
@@ -453,7 +460,7 @@ export default function MadCapConverterWebUI() {
             setPreflightWarnings(resourceStatus.preflightWarnings)
             setShowPreflightModal(true)
             // Also show a compact toast
-            info(`Preflight: ${resourceStatus.preflightWarnings.length} notice(s)`, 'Click to view details in the modal.')
+            info(t('Preflight: {count} notice(s)', { count: resourceStatus.preflightWarnings.length }), t('Click to view details in the modal.'))
             
             // Log individual warnings
             resourceStatus.preflightWarnings.forEach((warning: string, index: number) => {
@@ -480,8 +487,10 @@ export default function MadCapConverterWebUI() {
       // on hosted functions, where the progress stream can run on another instance.
       if (useConversionStore.getState().isProcessing) {
         success(
-          'Conversion completed',
-          `${upload.textFiles} text files converted${restored ? `, ${restored} pictures added` : ''} – ${outputFolderName.trim() || archiveNameFor(files)}.zip downloaded.`
+          t('Conversion completed'),
+          restored
+            ? t('{count} text files converted, {pictures} pictures added – {zip} downloaded.', { count: upload.textFiles, pictures: restored, zip: `${outputFolderName.trim() || archiveNameFor(files)}.zip` })
+            : t('{count} text files converted – {zip} downloaded.', { count: upload.textFiles, zip: `${outputFolderName.trim() || archiveNameFor(files)}.zip` })
         )
       }
       setProcessingState({
@@ -492,8 +501,8 @@ export default function MadCapConverterWebUI() {
         completedFiles: files.length
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
-      showError('Batch conversion failed', errorMessage)
+      const errorMessage = error instanceof Error ? error.message : t('Unknown error occurred')
+      showError(t('Batch conversion failed'), errorMessage)
       
       // Reset processing state on error
       setProcessingState({
@@ -534,9 +543,8 @@ export default function MadCapConverterWebUI() {
     const hasProjectFiles = relPaths.some(p => /\.(fltoc|flvar|flglo|flprj)$/i.test(p))
     if (hasTopics && !hasProjectFiles) {
       warning(
-        'Project folder missing',
-        'Only topics were dropped (e.g. the Content folder). Without the Project folder there are no books per TOC, ' +
-          'no variable values and no glossary. Drop the whole Flare project folder (with Content and Project) instead.',
+        t('Project folder missing'),
+        t('Only topics were dropped (e.g. the Content folder). Without the Project folder there are no books per TOC, no variable values and no glossary. Drop the whole Flare project folder (with Content and Project) instead.'),
         15000
       )
     }
@@ -555,7 +563,7 @@ export default function MadCapConverterWebUI() {
     console.log('MadCap files found:', madCapFiles.length)
     
     if (madCapFiles.length > 0) {
-      info('MadCap files detected', `Analyzing ${madCapFiles.length} files for conditions...`)
+      info(t('MadCap files detected'), t('Analyzing {count} files for conditions...', { count: madCapFiles.length }))
       
       // Trigger condition analysis
       try {
@@ -564,7 +572,7 @@ export default function MadCapConverterWebUI() {
         console.log('analyzeConditions completed')
       } catch (error) {
         console.error('Failed to analyze conditions:', error)
-        showError('Analysis failed', 'Could not analyze MadCap conditions')
+        showError(t('Analysis failed'), t('Could not analyze MadCap conditions'))
       }
     } else {
       console.log('No MadCap files detected in the upload')
@@ -578,8 +586,8 @@ export default function MadCapConverterWebUI() {
     
     if (conditions.excludeConditions.length > 0 || conditions.includeConditions.length > 0) {
       success(
-        'Conditions selected',
-        `Excluding ${conditions.excludeConditions.length} and including ${conditions.includeConditions.length} conditions`
+        t('Conditions selected'),
+        t('Excluding {excluded} and including {included} conditions', { excluded: conditions.excludeConditions.length, included: conditions.includeConditions.length })
       )
     }
   }
@@ -600,25 +608,26 @@ export default function MadCapConverterWebUI() {
               <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
                 MadCap Converter
               </h1>
-              <span className="self-end mb-1 text-xs text-muted-foreground" title="Version (build)">
+              <span className="self-end mb-1 text-xs text-muted-foreground" title={t('Version (build)')}>
                 v{appVersion}
               </span>
             </div>
             <div className="flex items-center gap-2">
+              <LanguageSwitch />
               <HelpDialog />
               <ThemeToggle />
             </div>
           </div>
           <p className="text-muted-foreground text-lg">
-            Turn MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules – with variables, snippets, glossaries, conditions and TOCs kept intact
+            {t('Turn MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules – with variables, snippets, glossaries, conditions and TOCs kept intact')}
           </p>
         </header>
 
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Output Format</CardTitle>
-              <CardDescription>Select the target format for conversion</CardDescription>
+              <CardTitle>{t('Output Format')}</CardTitle>
+              <CardDescription>{t('Select the target format for conversion')}</CardDescription>
             </CardHeader>
             <CardContent>
               <Select value={format} onValueChange={(value: any) => setFormat(value)}>
@@ -645,24 +654,24 @@ export default function MadCapConverterWebUI() {
 
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="single">Single File</TabsTrigger>
-              <TabsTrigger value="batch">Batch Conversion</TabsTrigger>
-              <TabsTrigger value="text">Text Input</TabsTrigger>
+              <TabsTrigger value="single">{t('Single File')}</TabsTrigger>
+              <TabsTrigger value="batch">{t('Batch Conversion')}</TabsTrigger>
+              <TabsTrigger value="text">{t('Text Input')}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="single" className="space-y-4">
               <FileUploadZone
-                title="Single File Conversion"
-                description="Convert a single HTML, HTM, DOCX, or MadCap file"
+                title={t('Single File Conversion')}
+                description={t('Convert a single HTML, HTM, DOCX, or MadCap file')}
                 files={singleFile}
                 onFilesChange={setSingleFile}
                 onFolderDrop={(folderFiles) => {
                   setActiveTab('batch')
                   handleBatchFilesChange(folderFiles)
-                  info('Folder moved to Batch Conversion', `${folderFiles.length} files from the dropped folder are ready for batch conversion.`)
+                  info(t('Folder moved to Batch Conversion'), t('{count} files from the dropped folder are ready for batch conversion.', { count: folderFiles.length }))
                 }}
                 accept=".html,.htm,.docx,.flsnp"
-                hint="Supported: HTML, HTM, DOCX, FLSNP"
+                hint={t('Supported: HTML, HTM, DOCX, FLSNP')}
               />
               
               <div className="flex justify-end">
@@ -675,12 +684,12 @@ export default function MadCapConverterWebUI() {
                   {isProcessing ? (
                     <>
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" />
-                      Converting...
+                      {t('Converting...')}
                     </>
                   ) : (
                     <>
                       <Play className="mr-2 h-4 w-4" />
-                      Convert File
+                      {t('Convert File')}
                     </>
                   )}
                 </Button>
@@ -690,8 +699,8 @@ export default function MadCapConverterWebUI() {
             <TabsContent value="batch" className="space-y-4">
               <Card>
                 <CardHeader>
-                  <CardTitle>Batch Options</CardTitle>
-                  <CardDescription>Configure how files are processed</CardDescription>
+                  <CardTitle>{t('Batch Options')}</CardTitle>
+                  <CardDescription>{t('Configure how files are processed')}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
@@ -701,7 +710,7 @@ export default function MadCapConverterWebUI() {
                         checked={preserveStructure}
                         onCheckedChange={setPreserveStructure}
                       />
-                      <Label htmlFor="preserve-structure">Preserve folder structure</Label>
+                      <Label htmlFor="preserve-structure">{t('Preserve folder structure')}</Label>
                     </div>
                     <div className="flex items-center space-x-2">
                       <Switch
@@ -709,7 +718,7 @@ export default function MadCapConverterWebUI() {
                         checked={renameFiles}
                         onCheckedChange={setRenameFiles}
                       />
-                      <Label htmlFor="rename-files">Rename files (remove spaces)</Label>
+                      <Label htmlFor="rename-files">{t('Rename files (remove spaces)')}</Label>
                     </div>
                     <div className="flex items-center space-x-2">
                       <Switch
@@ -717,7 +726,7 @@ export default function MadCapConverterWebUI() {
                         checked={copyImages}
                         onCheckedChange={setCopyImages}
                       />
-                      <Label htmlFor="copy-images">Copy images</Label>
+                      <Label htmlFor="copy-images">{t('Copy images')}</Label>
                     </div>
                     <div className="flex items-center space-x-2">
                       <Switch
@@ -725,12 +734,12 @@ export default function MadCapConverterWebUI() {
                         checked={recursive}
                         onCheckedChange={setRecursive}
                       />
-                      <Label htmlFor="recursive">Include subfolders</Label>
+                      <Label htmlFor="recursive">{t('Include subfolders')}</Label>
                     </div>
                   </div>
                   
                   <div className="space-y-2">
-                    <Label htmlFor="output-folder">Output folder name</Label>
+                    <Label htmlFor="output-folder">{t('Output folder name')}</Label>
                     <Input
                       id="output-folder"
                       value={outputFolderName}
@@ -745,14 +754,14 @@ export default function MadCapConverterWebUI() {
               </Card>
 
               <FileUploadZone
-                title="Batch File Conversion"
-                description="Convert multiple files or entire folders"
+                title={t('Batch File Conversion')}
+                description={t('Convert multiple files or entire folders')}
                 files={files}
                 onFilesChange={handleBatchFilesChange}
                 multiple
                 isFolder
                 accept=".html,.htm,.docx,.flsnp"
-                hint="Select entire MadCap project folder or multiple files"
+                hint={t('Select entire MadCap project folder or multiple files')}
               />
               
               <div className="flex justify-end">
@@ -765,12 +774,12 @@ export default function MadCapConverterWebUI() {
                   {isProcessing ? (
                     <>
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" />
-                      Converting...
+                      {t('Converting...')}
                     </>
                   ) : (
                     <>
                       <Play className="mr-2 h-4 w-4" />
-                      Convert Batch
+                      {t('Convert Batch')}
                     </>
                   )}
                 </Button>
@@ -780,13 +789,13 @@ export default function MadCapConverterWebUI() {
             <TabsContent value="text" className="space-y-4">
               <Card>
                 <CardHeader>
-                  <CardTitle>Text Input</CardTitle>
-                  <CardDescription>Paste HTML or text content to convert</CardDescription>
+                  <CardTitle>{t('Text Input')}</CardTitle>
+                  <CardDescription>{t('Paste HTML or text content to convert')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <textarea
                     className="w-full h-64 p-3 border rounded-md bg-background resize-y"
-                    placeholder="Paste your HTML or text content here..."
+                    placeholder={t('Paste your HTML or text content here...')}
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}
                   />
@@ -803,12 +812,12 @@ export default function MadCapConverterWebUI() {
                   {isProcessing ? (
                     <>
                       <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2" />
-                      Converting...
+                      {t('Converting...')}
                     </>
                   ) : (
                     <>
                       <Play className="mr-2 h-4 w-4" />
-                      Convert Text
+                      {t('Convert Text')}
                     </>
                   )}
                 </Button>
@@ -819,8 +828,8 @@ export default function MadCapConverterWebUI() {
           {preferences.showAdvancedOptions && (
             <Card>
               <CardHeader>
-                <CardTitle>Advanced Options</CardTitle>
-                <CardDescription>Fine-tune conversion settings</CardDescription>
+                <CardTitle>{t('Advanced Options')}</CardTitle>
+                <CardDescription>{t('Fine-tune conversion settings')}</CardDescription>
               </CardHeader>
               <CardContent>
                 <Accordion type="single" collapsible className="w-full">
@@ -828,7 +837,7 @@ export default function MadCapConverterWebUI() {
                     <AccordionTrigger>
                       <div className="flex items-center gap-2">
                         <Settings className="h-4 w-4" />
-                        General Options
+                        {t('General Options')}
                       </div>
                     </AccordionTrigger>
                     <AccordionContent>
@@ -839,7 +848,7 @@ export default function MadCapConverterWebUI() {
                             checked={options.preserveFormatting}
                             onCheckedChange={(checked) => updateOptions({ preserveFormatting: checked })}
                           />
-                          <Label htmlFor="preserve-formatting">Preserve formatting</Label>
+                          <Label htmlFor="preserve-formatting">{t('Preserve formatting')}</Label>
                         </div>
                         <div className="flex items-center space-x-2">
                           <Switch
@@ -847,7 +856,7 @@ export default function MadCapConverterWebUI() {
                             checked={options.includeMetadata}
                             onCheckedChange={(checked) => updateOptions({ includeMetadata: checked })}
                           />
-                          <Label htmlFor="include-metadata">Include metadata</Label>
+                          <Label htmlFor="include-metadata">{t('Include metadata')}</Label>
                         </div>
                       </div>
                     </AccordionContent>
@@ -872,7 +881,7 @@ export default function MadCapConverterWebUI() {
               showStatistics={true}
               showConnectionStatus={true}
               onComplete={() => {
-                success('Conversion completed', 'All files have been processed successfully!')
+                success(t('Conversion completed'), t('All files have been processed successfully!'))
                 setProcessingState({
                   isProcessing: false,
                   sessionId: null,
@@ -882,7 +891,7 @@ export default function MadCapConverterWebUI() {
                 })
               }}
               onError={(error) => {
-                showError('Conversion error', error)
+                showError(t('Conversion error'), error)
                 // Clear session on error to prevent reconnection attempts
                 setProcessingState({
                   isProcessing: false,
@@ -901,7 +910,7 @@ export default function MadCapConverterWebUI() {
               onClick={toggleAdvancedOptions}
               className="min-w-[200px]"
             >
-              {preferences.showAdvancedOptions ? 'Hide' : 'Show'} Advanced Options
+              {preferences.showAdvancedOptions ? t('Hide Advanced Options') : t('Show Advanced Options')}
             </Button>
           </div>
         </div>
@@ -922,16 +931,16 @@ export default function MadCapConverterWebUI() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-yellow-600" />
-              Preflight warnings detected
+              {t('Preflight warnings detected')}
             </DialogTitle>
             <DialogDescription>
-              Some expected MadCap resources were not found in your upload. This can result in empty glossary or variables.
+              {t('Some expected MadCap resources were not found in your upload. This can result in empty glossary or variables.')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 mt-2">
             {preflightWarnings.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No details available.</p>
+              <p className="text-sm text-muted-foreground">{t('No details available.')}</p>
             ) : (
               <ul className="list-disc pl-6 space-y-2">
                 {preflightWarnings.map((w, i) => (
@@ -942,10 +951,10 @@ export default function MadCapConverterWebUI() {
           </div>
 
           <div className="mt-4 text-sm">
-            <p className="font-medium mb-1">How to fix</p>
+            <p className="font-medium mb-1">{t('How to fix')}</p>
             <ul className="list-disc pl-6 space-y-1 text-muted-foreground">
-              <li>Upload your full Flare project, including <code>Project/Glossaries/*.flglo</code> and <code>Project/VariableSets/*.flvar</code>.</li>
-              <li>Alternatively set <code>asciidocOptions.glossaryOptions.glossaryPath</code> and <code>variableOptions.flvarFiles</code> explicitly.</li>
+              <li>{t('Upload your full Flare project, including')} <code>Project/Glossaries/*.flglo</code> {t('and')} <code>Project/VariableSets/*.flvar</code>.</li>
+              <li>{t('Alternatively set')} <code>asciidocOptions.glossaryOptions.glossaryPath</code> {t('and')} <code>variableOptions.flvarFiles</code> {t('explicitly.')}</li>
             </ul>
             <div className="mt-3 flex gap-3">
               <a
@@ -953,14 +962,14 @@ export default function MadCapConverterWebUI() {
                 href="https://github.com/wombat-26/madcap-converter#multiple-output-formats"
                 target="_blank" rel="noreferrer"
               >
-                Docs: Glossary generation
+                {t('Docs: Glossary generation')}
               </a>
               <a
                 className="text-blue-600 hover:underline text-sm"
                 href="https://github.com/wombat-26/madcap-converter#advanced-processing-capabilities"
                 target="_blank" rel="noreferrer"
               >
-                Docs: Variable extraction
+                {t('Docs: Variable extraction')}
               </a>
             </div>
           </div>
