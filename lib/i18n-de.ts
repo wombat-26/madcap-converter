@@ -40,6 +40,8 @@ export const de: Record<string, string> = {
   'Paste your HTML or text content here...': 'HTML oder Text hier einfügen …',
   'Convert Text': 'Text konvertieren',
   'Advanced Options': 'Erweiterte Optionen',
+  'Show Advanced Options': 'Erweiterte Optionen zeigen',
+  'Hide Advanced Options': 'Erweiterte Optionen ausblenden',
   'Fine-tune conversion settings': 'Einstellungen der Konvertierung verfeinern',
   'General Options': 'Allgemeine Optionen',
   'Preserve formatting': 'Formatierung beibehalten',
