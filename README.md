@@ -3,12 +3,38 @@
 Converts MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules, with variables,
 snippets, glossaries, conditions and tables of contents kept intact.
 
+I have been working on this tool since 2024. This is its first public release (December 2026).
+
+<img src="docs/images/web-app.png" alt="MadCap Converter web app: output format, batch conversion of a Flare project folder, advanced options" width="600">
+
 ## Why
 
 Many teams still have older MadCap Flare projects: HTML topics full of glossary terms, text variables, snippets,
 conditions and cross-references. General converters such as Pandoc only see plain HTML and fail on exactly these
 Flare features. Without a Flare licence, all that is left to reuse is the published output, with every variable
 already replaced by its value. This tool reads the Flare *source* instead and keeps its structure.
+
+## Why AsciiDoc or Writerside
+
+Both turn documentation into plain text in Git, without giving up what Flare is good at:
+
+* **Docs-as-code:** topics, variables and TOCs are readable text files. Branches per release, pull requests
+  with review, full history, and docs in the same repository as the code.
+* **Checked in CI:** every commit can be built and validated (broken links, missing images, syntax) with
+  Asciidoctor or the Writerside builder (Docker image), for example in GitHub Actions or GitLab CI.
+* **Single-sourcing kept:** variables (AsciiDoc attributes, Writerside `v.list`), reuse (includes), conditional
+  content (AsciiDoc `ifdef`, Writerside instances and filters) and TOCs (books, `.tree` files).
+* **Open, long-lived formats:** AsciiDoc is being standardised at the Eclipse Foundation and renders to HTML,
+  PDF, EPUB or whole sites (Antora); Writerside is Markdown with semantic extensions. Both stay readable without
+  the original tool – the very problem old Flare projects have today.
+* **Developers contribute:** they know the formats and work in their IDE; no extra licence per contributor.
+* **Ready for search and AI:** plain-text sources feed search indexes, translation pipelines and assistants
+  directly; Writerside also publishes `llms.txt`.
+
+Which one: **AsciiDoc** for tool independence, PDF and books, and long-term sources; **Writerside** for teams
+working in JetBrains IDEs that want a ready-made online help with preview and built-in checks. Note that
+JetBrains discontinued the standalone Writerside IDE in 2025; Writerside continues as a free, maintained plugin
+for JetBrains IDEs, but its future depends on a single vendor.
 
 ## Ways to use it
 
@@ -196,6 +222,17 @@ Core tests: `tests/flare2adoc.test.ts` and `tests/flare2adoc-writerside.test.ts`
 `tests/fixtures/flare2adoc-project`), `tests/word-in-browser.test.ts`. Reference runs: CampaignPl EN (88 topics)
 and JM DE 7.5 (289 topics); the only remaining findings are links and images already broken in the Flare
 sources. The conversion was also checked once on Windows, macOS and Linux with identical results.
+
+## About and contact
+
+I provide this tool on GitHub at <https://github.com/wombat-26/madcap-converter> and as a ready-to-use web app at
+<https://madcapflare.netlify.app>.
+
+If your documentation team needs support moving to docs-as-code and CI, I would be glad to get to know you.
+Email: [meckardt@me.com](mailto:meckardt@me.com)
+
+Matthias Eckardt – [CV (English)](https://wombat-26.github.io/me/cv-english.html) ·
+[Lebenslauf (Deutsch)](https://wombat-26.github.io/me/)
 
 ## License
 
