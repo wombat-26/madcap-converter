@@ -5,6 +5,8 @@ snippets, glossaries, conditions and tables of contents kept intact.
 
 I have been working on this tool since 2024. This is its first public release (December 2026).
 
+<img src="docs/images/web-app.png" alt="MadCap Converter web app: output format, batch conversion of a Flare project folder, advanced options" width="600">
+
 ## Why
 
 Many teams still have older MadCap Flare projects: HTML topics full of glossary terms, text variables, snippets,
