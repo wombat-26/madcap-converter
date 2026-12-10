@@ -8,6 +8,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
+  build, `lib/word-in-browser.ts`); only the text goes to the server (upload bundle), so large Word files with
+  pictures also convert on Netlify. Single Word files download as a ZIP with `images/`.
+- **Word chapters become topics**: a Word upload becomes a small Flare project – one topic per chapter
+  (the two highest heading levels, headings shifted so each topic starts with its title), a TOC with the
+  chapter hierarchy (AsciiDoc book, Writerside instance tree), bookmark links pointing to the right topic,
+  Word's own table of contents removed, the "Title" paragraph as document title.
+- **API calls as code in Word**: normal paragraphs that are a request path, a URL with a path, a method
+  line (`GET /…`), a command (`curl …`) or a JSON/XML payload become code blocks (JSON indented).
+- **Word template placeholders as variables**: `{{ name }}` (docxtpl, Jinja, Mustache) become variables of the
+  set `Template` (`_variables.adoc` / `v.list`, value `{{name}}`); loops, conditions and dotted names stay text.
+- **Word without heading styles**: bold paragraphs starting with a chapter number (`1. …`, `2.1 …`) are
+  headings, so such documents are split into topics as well.
+- **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
+  (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
+
+### Fixed
+- Name of the batch ZIP follows the selection (until a name is typed): the Word document's name, the Flare
+  project folder (`<folder>-converted`), or `converted-word-documents`.
+- Batch selection: a new folder (project) replaces the previous selection, and anything dropped after a
+  project replaces it too; loose files still add up. A Word file dropped after a project no longer converts
+  the old project along with it.
 - **Writerside output** of the flare2adoc pipeline (`src/flare2adoc/writerside.ts`, `writerside-project.ts`):
   a complete help module (`writerside.cfg`, one `.tree` instance per Flare TOC, `v.list`, `topics/`, `images/`)
   from a Flare project, or a single topic. CLI: `--writerside`, `--no-collapsible`.

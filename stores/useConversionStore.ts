@@ -352,42 +352,18 @@ export const useConversionStore = create<ConversionStore>()(
             const fileContents = await Promise.all(
               files
                 .filter(file => /\.(htm|html|flsnp)$/i.test(file.name))
-                .map(async file => ({ name: file.name, content: await conditionExtract(file), isBase64: false }))
+                .map(async file => ({ name: file.name, content: await conditionExtract(file) }))
             )
             if (fileContents.length === 0) {
               set({ isAnalyzingConditions: false })
               return
             }
-            console.log('[analyzeConditions] Read', fileContents.length, 'file contents')
-            
-            const response = await fetch('/api/analyze-conditions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                files: fileContents,
-                sessionId: `analysis-${Date.now()}`
-              })
-            })
-            
-            console.log('[analyzeConditions] API response status:', response.status)
-            
-            if (response.ok) {
-              const result = await response.json()
-              console.log('[analyzeConditions] API result:', result)
-              if (result.success) {
-                console.log('[analyzeConditions] Setting modal to show, analysis:', result.analysis)
-                set({ 
-                  conditionAnalysisResult: result.analysis,
-                  showConditionModal: true 
-                })
-              } else {
-                console.error('[analyzeConditions] API returned error:', result.error)
-                get().addError('Failed to analyze conditions: ' + result.error)
-              }
-            } else {
-              console.error('[analyzeConditions] API response not ok:', response.status)
-              get().addError('Failed to analyze conditions')
-            }
+            // analysed here in the browser: no request, no server time limit
+            const { ConditionAnalyzer } = await import('../src/core/services/condition-analyzer')
+            const { describeConditions } = await import('../lib/condition-analysis')
+            const analyzer = new ConditionAnalyzer()
+            const result = await analyzer.analyzeFiles(fileContents.map(f => ({ path: f.name, content: f.content })))
+            set({ conditionAnalysisResult: describeConditions(analyzer, result) as any, showConditionModal: true })
           } catch (error) {
             console.error('[analyzeConditions] Exception:', error)
             get().addError('Error analyzing conditions: ' + (error instanceof Error ? error.message : 'Unknown error'))

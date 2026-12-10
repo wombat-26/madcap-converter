@@ -1,5 +1,3 @@
-import { readFileSync } from 'fs';
-import { JSDOM } from 'jsdom';
 import { ConditionAnalysisResult, ConditionInfo } from '../types/index';
 
 /**
@@ -17,7 +15,7 @@ export class ConditionAnalyzer {
     this.reset();
     
     for (const file of files) {
-      await this.analyzeFile(file.path, file.content);
+      this.analyzeFile(file.path, file.content);
     }
 
     return this.getResults();
@@ -26,9 +24,9 @@ export class ConditionAnalyzer {
   /**
    * Analyze a single file for conditions
    */
-  private async analyzeFile(filePath: string, content?: string): Promise<void> {
+  private analyzeFile(filePath: string, content?: string): void {
     try {
-      const fileContent = content || readFileSync(filePath, 'utf8');
+      const fileContent = content || '';
       
       // Skip non-HTML files
       if (!this.isHtmlFile(filePath, fileContent)) {
@@ -61,34 +59,8 @@ export class ConditionAnalyzer {
    * Extract all MadCap conditions from HTML content
    */
   private extractConditions(content: string): string[] {
-    const conditions = new Set<string>();
-    
-    try {
-      // Parse with JSDOM for accurate DOM traversal
-      const dom = new JSDOM(content, { contentType: 'text/html' });
-      const document = dom.window.document;
-      
-      // Find elements with MadCap condition attributes
-      const elementsWithConditions = document.querySelectorAll('[madcap\\:conditions], [data-mc-conditions]');
-      
-      elementsWithConditions.forEach(element => {
-        const madcapConditions = element.getAttribute('madcap:conditions') || '';
-        const dataMcConditions = element.getAttribute('data-mc-conditions') || '';
-        const allConditions = madcapConditions + ' ' + dataMcConditions;
-        
-        // Parse individual conditions (comma or semicolon separated)
-        const individualConditions = this.parseConditionString(allConditions);
-        individualConditions.forEach(condition => conditions.add(condition));
-      });
-      
-    } catch (error) {
-      // Fallback to regex parsing if JSDOM fails
-      console.warn('JSDOM parsing failed, using regex fallback:', error);
-      const regexConditions = this.extractConditionsWithRegex(content);
-      regexConditions.forEach(condition => conditions.add(condition));
-    }
-    
-    return Array.from(conditions);
+    // regex instead of a DOM: runs in the browser and stays fast for large projects
+    return this.extractConditionsWithRegex(content);
   }
 
   /**
@@ -96,11 +68,11 @@ export class ConditionAnalyzer {
    */
   private extractConditionsWithRegex(content: string): string[] {
     const conditions = new Set<string>();
-    const conditionPattern = /(?:madcap:conditions|data-mc-conditions)="([^"]+)"/gi;
+    const conditionPattern = /(?:madcap:conditions|data-mc-conditions)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
     
     let match;
     while ((match = conditionPattern.exec(content)) !== null) {
-      const conditionString = match[1];
+      const conditionString = match[1] ?? match[2] ?? '';
       const individualConditions = this.parseConditionString(conditionString);
       individualConditions.forEach(condition => conditions.add(condition));
     }
