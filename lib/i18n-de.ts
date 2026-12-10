@@ -264,7 +264,7 @@ export const de: Record<string, string> = {
   'Draft Review': 'Entwurfsprüfung',
   'Show only draft and beta content for internal review': 'Nur Entwurfs- und Beta-Inhalte für die interne Prüfung zeigen',
   'Print Output': 'Druckausgabe',
-  'Exclude online-only content and include print-specific content': 'Online-Inhalte ausschließen, Druckinhalte einschließen',
+  'Exclude online-only and internal content': 'Online- und interne Inhalte ausschließen',
   'Customer Portal': 'Kundenportal',
   'Include only customer-facing content, exclude internal documentation':
     'Nur Inhalte für Kunden einschließen, interne Dokumentation ausschließen',

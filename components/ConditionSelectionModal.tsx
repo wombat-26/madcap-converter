@@ -285,8 +285,9 @@ export function ConditionSelectionModal({
     setExcludeConditions(new Set(matchPresetConditions(preset.excludeConditions, available)))
     setIncludeConditions(new Set(matchPresetConditions(preset.includeConditions, available)))
     
-    // Set the appropriate mode based on preset
-    if (preset.includeConditions.length > 0) {
+    // "Include only" just for presets that only name tags to keep (e.g. Draft Review);
+    // a preset with exclusions works like a Flare target and stays in "Exclude"
+    if (preset.includeConditions.length > 0 && preset.excludeConditions.length === 0) {
       setSelectedMode('include')
     } else {
       setSelectedMode('exclude')

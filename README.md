@@ -153,6 +153,8 @@ What the converter cannot do (yet), so you know where manual work remains.
 * **Targets (`.fltar`) are not read.** Conditions are chosen in the condition dialog (or with `--exclude` /
   `--include`), not taken from a Flare target; target-specific variable overrides are ignored. One selection
   applies to the whole run, so a topic that differs per book needs one run per variant.
+* **"Include only" is not Flare's `include[]`:** in a Flare target, tags the target does not mention stay in the
+  output; *Include only* drops them. To reproduce a target, exclude the tags the target excludes.
 * **Conditions are resolved, not kept:** content that stays is written without condition markup (no
   `ifdef` in AsciiDoc, no instance filters in Writerside).
 * **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related
