@@ -52,9 +52,9 @@ npm run build && npm start   # production build
 1. Choose the output format: **AsciiDoc** or **Writerside Markdown**.
 2. **Batch Conversion**: drop or select the whole Flare project folder (the one with `Content` and `Project`).
    Output folders, backups and analyzer data are skipped.
-3. If the project uses conditions, a dialog lists them. Either exclude tags, or switch to *Include only* and
-   pick the tags to keep (content with other tags is left out; untagged content always stays). Presets select
-   the project's matching tags, for example *Draft* selects `Status.Draft`.
+3. If the project uses conditions, a dialog lists them. As in Flare's target editor, every tag is set to
+   *Include*, *Exclude* or left without a setting; the dialog says which Flare rule applies. Presets select the
+   project's matching tags, for example *Draft* selects `Status.Draft`.
 4. The result downloads as a ZIP named after the project or document.
 
 Other inputs: a single topic or Word document (**Single File**), or pasted HTML (**Text Input**).
@@ -85,8 +85,8 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 
 | Option | Effect |
 |--------|--------|
-| `--exclude <Set.Tag>` | Exclude a condition tag (repeatable). Content is dropped when all of its conditions are excluded. |
-| `--include <Set.Tag>` | Include only these condition tags (repeatable); every other tag counts as excluded, an included tag wins over `--exclude`. Untagged content stays. |
+| `--exclude <Set.Tag>` | Exclude a condition tag (repeatable). |
+| `--include <Set.Tag>` | Include a condition tag (repeatable). Rules as in Flare, see *Conditions* below. |
 | `--inline-variables` | Write variable values instead of references. |
 | `--rename` | Name output files after the topic title, links included. |
 | `--collapsible` | AsciiDoc: keep dropdowns collapsible. Default: the dropdown title becomes a heading. |
@@ -132,8 +132,13 @@ missing in the Flare source become comments.
 
 * **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively.
 * **Variables** from `Project/VariableSets/*.flvar`; DateTime variables are filled with the build date.
-* **Conditions** (exclude or include only), also on whole topics, snippets, glossary entries and TOC entries;
-  content stays as long as one of its tags is kept, as in Flare.
+* **Conditions** with Flare's rules for a target (Basic mode), on elements, snippets, whole topics, glossary
+  entries and TOC entries:
+  * no tag set: everything is converted;
+  * tags excluded (with or without included tags): tags without a setting stay;
+  * only included tags, none excluded: every other tag counts as excluded;
+  * content with several tags is kept when one of them is included, otherwise left out when one of them is
+    excluded. Content without tags always stays.
 * **Cross-references**: `MadCap:xref` text is regenerated from the target, as Flare does; duplicate anchors are
   made unique; links to missing anchors are reported.
 * **Malformed Flare lists**: `<ol>`/`<p>` directly inside `<ol>` belong to the preceding step, as Flare
@@ -151,10 +156,10 @@ What the converter cannot do (yet), so you know where manual work remains.
 
 ### Flare projects
 * **Targets (`.fltar`) are not read.** Conditions are chosen in the condition dialog (or with `--exclude` /
-  `--include`), not taken from a Flare target; target-specific variable overrides are ignored. One selection
-  applies to the whole run, so a topic that differs per book needs one run per variant.
-* **"Include only" is not Flare's `include[]`:** in a Flare target, tags the target does not mention stay in the
-  output; *Include only* drops them. To reproduce a target, exclude the tags the target excludes.
+  `--include`), not taken from a Flare target; set the same Include/Exclude as the target. Target-specific
+  variable overrides are ignored. One selection applies to the whole run, so a topic that differs per book
+  needs one run per variant.
+* **Advanced condition expressions** (`and`, `or`, `not`) are not supported, only Basic-mode Include/Exclude.
 * **Conditions are resolved, not kept:** content that stays is written without condition markup (no
   `ifdef` in AsciiDoc, no instance filters in Writerside).
 * **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related

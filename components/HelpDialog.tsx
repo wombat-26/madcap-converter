@@ -80,8 +80,8 @@ function HelpEnglish() {
                   glossaries and conditions found. Output folders and backups are skipped automatically.
                 </li>
                 <li>
-                  <strong>Conditions:</strong> if the project uses conditions, a dialog lists them. Pick the ones to
-                  exclude (for example internal or print-only content).
+                  <strong>Conditions:</strong> if the project uses conditions, a dialog lists them. Set each tag to
+                  Include, Exclude or no setting, as in a Flare target (for example exclude internal content).
                 </li>
                 <li>
                   <strong>Convert:</strong> the result downloads as a ZIP named after the project or document.
@@ -186,8 +186,8 @@ function HelpGerman() {
                   übersprungen.
                 </li>
                 <li>
-                  <strong>Bedingungen:</strong> Verwendet das Projekt Bedingungen, listet ein Dialog sie auf. Wählen Sie die aus,
-                  die ausgeschlossen werden sollen (z. B. interne oder Nur-Druck-Inhalte).
+                  <strong>Bedingungen:</strong> Verwendet das Projekt Bedingungen, listet ein Dialog sie auf. Jedes Tag
+                  lässt sich wie in einem Flare-Target einschließen, ausschließen oder ohne Einstellung lassen (z. B. interne Inhalte ausschließen).
                 </li>
                 <li>
                   <strong>Konvertieren:</strong> Das Ergebnis wird als ZIP heruntergeladen, benannt nach Projekt bzw. Dokument.

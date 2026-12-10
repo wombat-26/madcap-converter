@@ -58,11 +58,11 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
   {
     id: 'print-output',
     name: 'Print Output',
-    description: 'Exclude online-only and internal content',
-    // exclude only, like a Flare print target: an "include only" list would also drop all content
-    // with other tags (status tags etc.), which a Flare target keeps
+    description: 'Exclude online-only content and include print-specific content',
+    // like a Flare print target: with exclusions, tags without a setting stay; included print tags
+    // keep content that is also tagged for online
     excludeConditions: ['Online-Only', 'OnlineOnly', 'Online Help', 'Online', 'Hidden', 'Internal'],
-    includeConditions: [],
+    includeConditions: ['Print-Only', 'PrintOnly', 'Print', 'PDF'],
     isBuiltIn: true,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()

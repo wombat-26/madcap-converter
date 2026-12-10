@@ -17,7 +17,7 @@ import { FlareWritersideConverter, type WritersideEnv } from './writerside';
 
 export interface WritersideProjectOptions {
   excludeConditions?: string[];
-  /** "Include only": every other condition tag counts as excluded (an included tag wins). */
+  /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
   /** Dropdowns as collapsible chapters (default true). */
   collapsible?: boolean;
