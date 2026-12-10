@@ -100,6 +100,19 @@ function HelpEnglish() {
                 <li>Writerside: images missing in the Flare source become comments instead of broken references.</li>
               </ul>
             </section>
+
+            <section className="space-y-2 border-t pt-4">
+              <h3 className="text-base font-semibold">About</h3>
+              <p>
+                I provide this tool on{' '}
+                <a href="https://github.com/wombat-26/madcap-converter" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">GitHub</a> and as a ready-to-use web app at{' '}
+                <a href="https://madcapflare.netlify.app" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">madcapflare.netlify.app</a>.
+              </p>
+              <p>
+                If your documentation team needs support moving to docs-as-code and CI, I would be glad to get to know you.
+                Email: <a href="mailto:meckardt@me.com" className="text-primary underline underline-offset-2 hover:no-underline">meckardt@me.com</a>
+              </p>
+            </section>
           </div>
   )
 }
@@ -173,6 +186,19 @@ function HelpGerman() {
                 <li>Funktioniert mit macOS-, Linux- und Windows-Pfaden.</li>
                 <li>Writerside: Bilder, die in der Flare-Quelle fehlen, werden zu Kommentaren statt zu kaputten Verweisen.</li>
               </ul>
+            </section>
+
+            <section className="space-y-2 border-t pt-4">
+              <h3 className="text-base font-semibold">Über dieses Tool</h3>
+              <p>
+                Ich stelle Ihnen dieses Tool unter{' '}
+                <a href="https://github.com/wombat-26/madcap-converter" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">github.com/wombat-26/madcap-converter</a> und als
+                Runtime unter <a href="https://madcapflare.netlify.app" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">madcapflare.netlify.app</a> zur Verfügung.
+              </p>
+              <p>
+                Wenn Sie in Ihrer Dokuabteilung Unterstützung beim Wechsel zu Docs-as-Code und CI brauchen, freue ich mich über
+                ein Kennenlernen. E-Mail: <a href="mailto:meckardt@me.com" className="text-primary underline underline-offset-2 hover:no-underline">meckardt@me.com</a>
+              </p>
             </section>
           </div>
   )
