@@ -14,6 +14,28 @@ conditions and cross-references. General converters such as Pandoc only see plai
 Flare features. Without a Flare licence, all that is left to reuse is the published output, with every variable
 already replaced by its value. This tool reads the Flare *source* instead and keeps its structure.
 
+## Why AsciiDoc or Writerside
+
+Both turn documentation into plain text in Git, without giving up what Flare is good at:
+
+* **Docs-as-code:** topics, variables and TOCs are readable text files. Branches per release, pull requests
+  with review, full history, and docs in the same repository as the code.
+* **Checked in CI:** every commit can be built and validated (broken links, missing images, syntax) with
+  Asciidoctor or the Writerside builder (Docker image), for example in GitHub Actions or GitLab CI.
+* **Single-sourcing kept:** variables (AsciiDoc attributes, Writerside `v.list`), reuse (includes), conditional
+  content (AsciiDoc `ifdef`, Writerside instances and filters) and TOCs (books, `.tree` files).
+* **Open, long-lived formats:** AsciiDoc is being standardised at the Eclipse Foundation and renders to HTML,
+  PDF, EPUB or whole sites (Antora); Writerside is Markdown with semantic extensions. Both stay readable without
+  the original tool – the very problem old Flare projects have today.
+* **Developers contribute:** they know the formats and work in their IDE; no extra licence per contributor.
+* **Ready for search and AI:** plain-text sources feed search indexes, translation pipelines and assistants
+  directly; Writerside also publishes `llms.txt`.
+
+Which one: **AsciiDoc** for tool independence, PDF and books, and long-term sources; **Writerside** for teams
+working in JetBrains IDEs that want a ready-made online help with preview and built-in checks. Note that
+JetBrains discontinued the standalone Writerside IDE in 2025; Writerside continues as a free, maintained plugin
+for JetBrains IDEs, but its future depends on a single vendor.
+
 ## Ways to use it
 
 * **Web app** (Next.js), German and English, also deployable on Netlify.
