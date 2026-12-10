@@ -215,6 +215,9 @@ export const de: Record<string, string> = {
   '1 file': '1 Datei',
   'Excluding: {count} condition(s)': 'Ausgeschlossen: {count} Bedingung(en)',
   'Including only: {count} condition(s)': 'Nur eingeschlossen: {count} Bedingung(en)',
+  'Including only: {count} condition(s); content with other conditions is left out':
+    'Nur eingeschlossen: {count} Bedingung(en); Inhalte mit anderen Bedingungen entfallen',
+  'Select at least one condition to include.': 'Mindestens eine Bedingung zum Einschließen auswählen.',
   'Reset to Recommended': 'Empfehlung wiederherstellen',
   Cancel: 'Abbrechen',
   'Continue with Selection': 'Mit dieser Auswahl fortfahren',
@@ -261,7 +264,7 @@ export const de: Record<string, string> = {
   'Draft Review': 'Entwurfsprüfung',
   'Show only draft and beta content for internal review': 'Nur Entwurfs- und Beta-Inhalte für die interne Prüfung zeigen',
   'Print Output': 'Druckausgabe',
-  'Exclude online-only content and include print-specific content': 'Online-Inhalte ausschließen, Druckinhalte einschließen',
+  'Exclude online-only and internal content': 'Online- und interne Inhalte ausschließen',
   'Customer Portal': 'Kundenportal',
   'Include only customer-facing content, exclude internal documentation':
     'Nur Inhalte für Kunden einschließen, interne Dokumentation ausschließen',

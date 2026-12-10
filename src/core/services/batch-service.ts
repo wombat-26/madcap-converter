@@ -154,6 +154,7 @@ export class BatchService {
     const glossary = options.asciidocOptions?.glossaryOptions ?? options.glossaryOptions;
     const rep = convertProject(inputDir, outputDir, {
       excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
       collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
       copyResources: options.copyImages !== false,
@@ -187,6 +188,7 @@ export class BatchService {
     progress({ status: 'discovering', message: 'Analysing Flare project' });
     const rep = convertProjectToWriterside(inputDir, outputDir, {
       excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
       collapsible: md.collapsible !== false,
       instances: md.instances !== false,
       copyResources: options.copyImages !== false,

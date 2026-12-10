@@ -9,7 +9,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, relative, resolve } from 'path';
 import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
-import { anchorTexts, clearCache, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
+import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
 import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
 import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
 import { walkMedia, walkTopics } from './files';
@@ -35,6 +35,8 @@ export {
 export interface Flare2AdocOptions {
   /** Condition tags to exclude, e.g. ["Status.XX Deprecated"]. */
   excludeConditions?: string[];
+  /** "Include only": every other condition tag counts as excluded (an included tag wins). */
+  includeConditions?: string[];
   /** Write variable values into the text instead of {attribute} references. */
   inlineVariables?: boolean;
   /** Name output files after the topic title (h1), e.g. "first-document.adoc" (default false). */
@@ -125,7 +127,8 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     missingResources: [],
     warnings: [],
   };
-  const loadOpts = { excludeConditions: options.excludeConditions, warn: (m: string) => report.warnings.push(m) };
+  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions,
+    warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors (anchor ids must be unique when topics are combined into a book)
   const titles = new Map<string, string>();
@@ -217,6 +220,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     collapsible: options.collapsible,
     glossary,
     excludeConditions: options.excludeConditions,
+    includeConditions: options.includeConditions,
   });
   active.forEach((f, idx) => {
     options.onProgress?.(idx, active.length, f);
@@ -269,7 +273,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
 
   if (options.glossaryFile) {
     const rel = options.glossaryFile.format === 'book-appendix' ? 'appendices/glossary.adoc' : 'glossary.adoc';
-    const adoc = renderGlossaryDocument(project, join(project.contentRoot, rel), rel, options.glossaryFile, options.excludeConditions);
+    const adoc = renderGlossaryDocument(project, join(project.contentRoot, rel), rel, options.glossaryFile, options);
     if (adoc) {
       const file = join(outDir, rel);
       mkdirSync(dirname(file), { recursive: true });
@@ -288,7 +292,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
           inBook,
         };
         return new FlareAsciiDocConverter(env).convert(loadDoc(f, loadOpts).body).adoc;
-      });
+      }, conditionFilter(options));
       if (book) report.books.push(book);
     }
   }
@@ -307,6 +311,7 @@ function buildBook(
   outDir: string,
   usesVars: boolean,
   convertForBook: (file: string, inBook: (p: string) => boolean) => string,
+  dropped?: (conditions: string | undefined) => boolean,
 ): string | null {
   const name = basename(tocFile, extname(tocFile));
   const resolveTitle = (t: string | undefined) =>
@@ -322,7 +327,7 @@ function buildBook(
       const link = e.link;
       if (link && extname(link).toLowerCase() === '.fltoc' && existsSync(link) && !seenTocs.has(link)) {
         seenTocs.add(link);
-        walk(parseToc(link, project), depth);
+        walk(parseToc(link, project, dropped), depth);
         walk(e.children, depth + 1);
       } else if (link && isTopicFile(link) && titles.has(link) && !members.has(link)) {
         members.add(link);
@@ -337,7 +342,7 @@ function buildBook(
       }
     }
   };
-  walk(parseToc(tocFile, project), 1);
+  walk(parseToc(tocFile, project, dropped), 1);
   if (!members.size) return null;
 
   // 2. write the book
@@ -374,7 +379,8 @@ export function convertTopicFile(file: string, options: Flare2AdocOptions = {}):
   const abs = resolve(file);
   const project = loadProject(abs);
   const warnings: string[] = [];
-  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions,
+    warn: (m) => warnings.push(m) });
   return convertLoaded(doc, project, options, warnings, true);
 }
 
@@ -385,7 +391,8 @@ export function convertTopicHtml(
 ): SingleResult {
   const fake = resolve('/flare-upload', options.fileName || 'topic.htm');
   const warnings: string[] = [];
-  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions,
+    warn: (m) => warnings.push(m) });
   const project: FlareProject = {
     root: dirname(fake),
     contentRoot: dirname(fake),
@@ -409,7 +416,7 @@ function convertLoaded(
     if (!inProject) return null;
     if (!cache.has(p)) {
       try {
-        const d = loadDoc(p, { excludeConditions: options.excludeConditions });
+        const d = loadDoc(p, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions });
         cache.set(p, { title: d.title, anchors: anchorTexts(d) });
       } catch {
         cache.set(p, null);
@@ -437,6 +444,7 @@ function convertLoaded(
     collapsible: options.collapsible,
     glossary,
     excludeConditions: options.excludeConditions,
+    includeConditions: options.includeConditions,
   };
   const res = new FlareAsciiDocConverter(env).convert(doc.body);
   return {
@@ -458,12 +466,13 @@ export function renderGlossaryDocument(
   docPath: string,
   outDocRel: string,
   glossary: GlossaryFileOptions = {},
-  excludeConditions?: string[],
+  conditions: { excludeConditions?: string[]; includeConditions?: string[] } = {},
 ): string | null {
+  const { excludeConditions, includeConditions } = conditions;
   const entries = loadGlossary(project.root);
   if (!entries.length) return null;
   const html = '<html><body><MadCap:glossaryProxy style="mc-glossary-headings: true;" /></body></html>';
-  const doc = loadHtml(html, docPath, { excludeConditions });
+  const doc = loadHtml(html, docPath, { excludeConditions, includeConditions });
   const title = glossary.title || 'Glossary';
   const res = new FlareAsciiDocConverter({
     docPath,
@@ -476,6 +485,7 @@ export function renderGlossaryDocument(
     fallbackTitle: title,
     glossary: entries,
     excludeConditions,
+    includeConditions,
   }).convert(doc.body);
   if (!res.adoc.includes('::')) return null;
   // as a book appendix the glossary is a level-1 section of the including book
