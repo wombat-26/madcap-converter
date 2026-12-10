@@ -6,9 +6,11 @@ import { Switch } from '@/components/ui/switch'
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { FileText } from 'lucide-react'
 import { useConversionStore } from '@/stores/useConversionStore'
+import { useT } from '@/lib/i18n'
 
 /** Options of the AsciiDoc output (src/flare2adoc/converter.ts, index.ts). */
 export function AsciidocOptions() {
+  const t = useT()
   const { options, updateAsciidocOptions } = useConversionStore()
   const asciidocOptions = options.asciidocOptions || {}
 
@@ -29,15 +31,14 @@ export function AsciidocOptions() {
                 checked={asciidocOptions.useCollapsibleBlocks === true}
                 onCheckedChange={(checked) => updateAsciidocOptions({ useCollapsibleBlocks: checked })}
               />
-              <Label htmlFor="adoc-collapsible">Dropdowns as collapsible blocks</Label>
+              <Label htmlFor="adoc-collapsible">{t('Dropdowns as collapsible blocks')}</Label>
             </div>
             <p className="text-xs text-muted-foreground">
-              Off: dropdown titles become headings (recommended for PDF and books).
+              {t('Off: dropdown titles become headings (recommended for PDF and books).')}
             </p>
           </div>
           <p className="text-xs text-muted-foreground">
-            A project folder also gets one book per Flare TOC (book-*.adoc) – drop the whole project folder
-            (with Content and Project), not only Content.
+            {t('A project folder also gets one book per Flare TOC (book-*.adoc) – drop the whole project folder (with Content and Project), not only Content.')}
           </p>
         </div>
       </AccordionContent>

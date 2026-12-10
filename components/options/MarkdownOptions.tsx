@@ -6,9 +6,11 @@ import { Switch } from '@/components/ui/switch'
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { FileCode } from 'lucide-react'
 import { useConversionStore } from '@/stores/useConversionStore'
+import { useT } from '@/lib/i18n'
 
 /** Options of the Writerside output (src/flare2adoc/writerside*.ts). */
 export function MarkdownOptions() {
+  const t = useT()
   const { options, updateMarkdownOptions } = useConversionStore()
   const markdownOptions = options.markdownOptions || {}
 
@@ -29,7 +31,7 @@ export function MarkdownOptions() {
                 checked={markdownOptions.collapsible !== false}
                 onCheckedChange={(checked) => updateMarkdownOptions({ collapsible: checked })}
               />
-              <Label htmlFor="ws-collapsible">Dropdowns as collapsible chapters</Label>
+              <Label htmlFor="ws-collapsible">{t('Dropdowns as collapsible chapters')}</Label>
             </div>
             <p className="text-xs text-muted-foreground">
               Flare dropdowns become chapters with collapsible=&quot;true&quot;; off: normal chapters.
@@ -43,11 +45,11 @@ export function MarkdownOptions() {
                 checked={markdownOptions.instances !== false}
                 onCheckedChange={(checked) => updateMarkdownOptions({ instances: checked })}
               />
-              <Label htmlFor="ws-instances">One instance per Flare TOC</Label>
+              <Label htmlFor="ws-instances">{t('One instance per Flare TOC')}</Label>
             </div>
             <p className="text-xs text-muted-foreground">
-              Batch conversion writes a Writerside module: writerside.cfg, one .tree per TOC, v.list, topics/ and images/.
-              Off: a single instance with all topics.
+              {t('Batch conversion writes a Writerside module: writerside.cfg, one .tree per TOC, v.list, topics/ and images/.')}
+              {t('Off: a single instance with all topics.')}
             </p>
           </div>
         </div>
