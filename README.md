@@ -207,14 +207,13 @@ Word (.docx) -> mammoth -> HTML +--> src/flare2adoc (preprocess -> rules -> Asci
 | `lib/upload-bundle.ts` | text-only upload, images restored in the browser |
 | `lib/word-in-browser.ts` | Word to topics, code and variables in the browser |
 | `lib/i18n.ts`, `lib/i18n-de.ts` | interface language |
-| `app/api/*` | REST routes used by the web app (`batch-convert`, `convert-file`, `convert`, `analyze-conditions`, `progress`, `health`) |
+| `app/api/*` | REST routes used by the web app (`batch-convert`, `convert-file`, `convert`, `progress`, `health`) |
 
 ## Development
 
 ```bash
 npm test                 # all Jest tests
 npm test -- tests/flare2adoc.test.ts
-npm run test:e2e         # Playwright
 npm run lint
 ```
 
