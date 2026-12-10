@@ -536,7 +536,7 @@ async function getAllFiles(dir: string): Promise<string[]> {
     
     for (const entry of entries) {
       const fullPath = join(currentDir, entry);
-      const relativePath = basePath ? join(basePath, entry) : entry;
+      const relativePath = basePath ? `${basePath}/${entry}` : entry; // posix on every system
       const stats = await fs.stat(fullPath);
       
       if (stats.isDirectory()) {

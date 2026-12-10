@@ -177,7 +177,7 @@ describe('flare2adoc → Writerside', () => {
     expect(res.md.startsWith('# Create a New Activity\n')).toBe(true);
     expect(res.vlist).toContain('<var name="ProductName" value="Plan"/>');
     expect(res.vlist).not.toContain('name="Year"');
-    expect(res.media.map((m) => m.split('/').pop()).sort()).toEqual(['Icon.png', 'Screen.png']);
+    expect(res.media.map((m) => m.split(/[\\/]/).pop()).sort()).toEqual(['Icon.png', 'Screen.png']);
   });
 
   it('converts uploaded HTML without project context', () => {
