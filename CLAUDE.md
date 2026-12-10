@@ -21,7 +21,6 @@ npm test              # Run all tests
 npm run test:api      # API tests only
 npm run test:components # Component tests only
 npm run test:coverage # Generate coverage report
-npm run test:e2e      # Playwright end-to-end tests
 
 # Code Quality
 npm run lint          # ESLint checks
@@ -131,8 +130,7 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside  # Wr
 
 - **API Tests**: Test REST endpoints with real file conversions
 - **Component Tests**: React component behavior with jsdom
-- **Core Tests**: flare2adoc pipeline and services (`tests/e2e` is left to Playwright)
-- **E2E Tests**: Full user workflows with Playwright (`npm run test:e2e`)
+- **Core Tests**: flare2adoc pipeline and services
 
 ## Recent Critical Fixes
 

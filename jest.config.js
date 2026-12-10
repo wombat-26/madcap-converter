@@ -93,9 +93,8 @@ export default {
     },
     {
       displayName: 'Core Tests',
-      // tests/e2e are Playwright tests (npm run test:e2e)
       testMatch: ['<rootDir>/tests/**/*.test.ts', '!<rootDir>/tests/api/**', '!<rootDir>/tests/components/**'],
-      testPathIgnorePatterns: ['/node_modules/', '<rootDir>/tests/e2e/'],
+      testPathIgnorePatterns: ['/node_modules/'],
       testEnvironment: 'node',
       preset: 'ts-jest/presets/default-esm',
       extensionsToTreatAsEsm: ['.ts'],
