@@ -910,7 +910,7 @@ export default function MadCapConverterWebUI() {
               onClick={toggleAdvancedOptions}
               className="min-w-[200px]"
             >
-              {preferences.showAdvancedOptions ? 'Hide' : 'Show'} Advanced Options
+              {preferences.showAdvancedOptions ? t('Hide Advanced Options') : t('Show Advanced Options')}
             </Button>
           </div>
         </div>
