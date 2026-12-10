@@ -10,7 +10,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { 
   Search, 
   AlertTriangle, 
-  CheckSquare, 
   Square, 
   Eye,
   EyeOff,
@@ -38,6 +36,7 @@ import {
 } from 'lucide-react'
 import { ConditionPresetManager, ConditionPreset, matchPresetConditions } from '@/lib/condition-presets'
 import { useT } from '@/lib/i18n'
+import { conditionCase, isTagExcluded } from '@/src/flare2adoc/conditions'
 
 // Helper component for highlighted text
 const HighlightedText: React.FC<{ text: string; searchTerm: string }> = ({ text, searchTerm }) => {
@@ -132,7 +131,6 @@ export function ConditionSelectionModal({
 }: ConditionSelectionModalProps) {
   const t = useT()
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedMode, setSelectedMode] = useState<'exclude' | 'include'>('exclude')
   const [excludeConditions, setExcludeConditions] = useState<Set<string>>(new Set())
   const [includeConditions, setIncludeConditions] = useState<Set<string>>(new Set())
   
@@ -165,7 +163,6 @@ export function ConditionSelectionModal({
         }
       }
       // no preset: start with the recommended exclusions (once per analysis, not on every change)
-      setSelectedMode('exclude')
       setExcludeConditions(new Set(analysisResult.recommendedExclusions ?? []))
       setIncludeConditions(new Set())
     }
@@ -173,16 +170,12 @@ export function ConditionSelectionModal({
   }, [isOpen, analysisResult])
 
   // Handler functions (defined before useEffect to avoid circular dependency)
-  // Only the list of the active mode applies: "Exclude" sends the excluded tags,
-  // "Include only" the included ones (every other tag is then left out by the converter).
-  const canConfirm = selectedMode === 'exclude' || includeConditions.size > 0
+  // Both lists go to the converter, which applies Flare's rules (src/flare2adoc/conditions.ts)
   const handleConfirm = () => {
-    if (!canConfirm) return
-    onConfirm(
-      selectedMode === 'exclude'
-        ? { excludeConditions: Array.from(excludeConditions), includeConditions: [] }
-        : { excludeConditions: [], includeConditions: Array.from(includeConditions) }
-    )
+    onConfirm({
+      excludeConditions: Array.from(excludeConditions),
+      includeConditions: Array.from(includeConditions)
+    })
     onClose()
   }
 
@@ -203,15 +196,10 @@ export function ConditionSelectionModal({
         switch (event.key) {
           case 'a':
             event.preventDefault()
-            // Select all conditions in current mode
+            // Exclude all conditions
             if (analysisResult) {
-              if (selectedMode === 'exclude') {
-                setExcludeConditions(new Set(analysisResult.conditions))
-                setIncludeConditions(new Set())
-              } else {
-                setIncludeConditions(new Set(analysisResult.conditions))
-                setExcludeConditions(new Set())
-              }
+              setExcludeConditions(new Set(analysisResult.conditions))
+              setIncludeConditions(new Set())
               setSelectedPresetId('')
             }
             break
@@ -256,7 +244,7 @@ export function ConditionSelectionModal({
     
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [isOpen, analysisResult, selectedMode, availablePresets, handleConfirm, handleReset, onClose])
+  }, [isOpen, analysisResult, availablePresets, handleConfirm, handleReset, onClose])
 
   // Filter conditions based on search query
   const filteredConditions = useMemo(() => {
@@ -284,14 +272,6 @@ export function ConditionSelectionModal({
     const available = analysisResult?.conditions ?? []
     setExcludeConditions(new Set(matchPresetConditions(preset.excludeConditions, available)))
     setIncludeConditions(new Set(matchPresetConditions(preset.includeConditions, available)))
-    
-    // "Include only" just for presets that only name tags to keep (e.g. Draft Review);
-    // a preset with exclusions works like a Flare target and stays in "Exclude"
-    if (preset.includeConditions.length > 0 && preset.excludeConditions.length === 0) {
-      setSelectedMode('include')
-    } else {
-      setSelectedMode('exclude')
-    }
   }
 
   const handlePresetSelect = (presetId: string) => {
@@ -329,33 +309,22 @@ export function ConditionSelectionModal({
   }
 
   // Enhanced selection features
-  const handleBulkPatternSelect = () => {
+  const handleBulkPattern = (action: 'include' | 'exclude') => {
     if (!bulkPattern.trim() || !analysisResult) return
-    
-    // Clear preset selection
     setSelectedPresetId('')
-    
     try {
-      const pattern = new RegExp(bulkPattern, 'i')
-      const matchingConditions = analysisResult.conditions.filter(condition =>
-        pattern.test(condition)
-      )
-      
-      if (selectedMode === 'exclude') {
-        const newExcludeConditions = new Set([...excludeConditions, ...matchingConditions])
-        const newIncludeConditions = new Set(includeConditions)
-        matchingConditions.forEach(condition => newIncludeConditions.delete(condition))
-        setExcludeConditions(newExcludeConditions)
-        setIncludeConditions(newIncludeConditions)
-      } else {
-        const newIncludeConditions = new Set([...includeConditions, ...matchingConditions])
-        const newExcludeConditions = new Set(excludeConditions)
-        matchingConditions.forEach(condition => newExcludeConditions.delete(condition))
-        setIncludeConditions(newIncludeConditions)
-        setExcludeConditions(newExcludeConditions)
-      }
-      
-      setBulkPattern('') // Clear pattern after applying
+      // "*beta*" style wildcards or a regular expression
+      const source = /^[\w\s.*-]+$/.test(bulkPattern) && bulkPattern.includes('*')
+        ? '^' + bulkPattern.trim().split('*').map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'
+        : bulkPattern
+      const pattern = new RegExp(source, 'i')
+      const matching = analysisResult.conditions.filter(condition => pattern.test(condition))
+      const target = new Set(action === 'exclude' ? excludeConditions : includeConditions)
+      const other = new Set(action === 'exclude' ? includeConditions : excludeConditions)
+      matching.forEach(c => { target.add(c); other.delete(c) })
+      if (action === 'exclude') { setExcludeConditions(target); setIncludeConditions(other) }
+      else { setIncludeConditions(target); setExcludeConditions(other) }
+      setBulkPattern('')
     } catch (error) {
       console.error('Invalid regex pattern:', error)
     }
@@ -364,105 +333,39 @@ export function ConditionSelectionModal({
   // Calculate impact preview
   const impactPreview = useMemo(() => {
     if (!analysisResult || !showImpactPreview) return null
-    
-    let affectedFiles = new Set<string>()
-    let affectedConditions = 0
-    
-    if (selectedMode === 'exclude') {
-      excludeConditions.forEach(condition => {
-        const files = analysisResult.filesByCondition[condition] || []
-        files.forEach(file => affectedFiles.add(file))
-        affectedConditions++
-      })
-    } else {
-      // For include mode, calculate files that would be kept
-      includeConditions.forEach(condition => {
-        const files = analysisResult.filesByCondition[condition] || []
-        files.forEach(file => affectedFiles.add(file))
-        affectedConditions++
-      })
+    // files with at least one tag that is excluded under Flare's rules
+    const affectedFiles = new Set<string>()
+    let excludedTags = 0
+    for (const condition of analysisResult.conditions) {
+      if (!isTagExcluded(condition, excludeConditions, includeConditions)) continue
+      excludedTags++
+      ;(analysisResult.filesByCondition[condition] || []).forEach(file => affectedFiles.add(file))
     }
-    
     const totalFiles = analysisResult.filesAnalyzed
-    const affectedFileCount = affectedFiles.size
-    const impactPercentage = totalFiles > 0 ? Math.round((affectedFileCount / totalFiles) * 100) : 0
-    
     return {
-      affectedFiles: affectedFileCount,
+      affectedFiles: affectedFiles.size,
       totalFiles,
-      affectedConditions,
-      impactPercentage,
-      mode: selectedMode
+      excludedTags,
+      impactPercentage: totalFiles > 0 ? Math.round((affectedFiles.size / totalFiles) * 100) : 0
     }
-  }, [analysisResult, excludeConditions, includeConditions, selectedMode, showImpactPreview])
+  }, [analysisResult, excludeConditions, includeConditions, showImpactPreview])
 
-  const handleConditionToggle = (condition: string, checked: boolean) => {
-    // Clear preset selection when manually changing conditions
-    setSelectedPresetId('')
-    
-    if (selectedMode === 'exclude') {
-      const newExcludeConditions = new Set(excludeConditions)
-      if (checked) {
-        newExcludeConditions.add(condition)
-        // Remove from include if it was there
-        const newIncludeConditions = new Set(includeConditions)
-        newIncludeConditions.delete(condition)
-        setIncludeConditions(newIncludeConditions)
-      } else {
-        newExcludeConditions.delete(condition)
-      }
-      setExcludeConditions(newExcludeConditions)
-    } else {
-      const newIncludeConditions = new Set(includeConditions)
-      if (checked) {
-        newIncludeConditions.add(condition)
-        // Remove from exclude if it was there
-        const newExcludeConditions = new Set(excludeConditions)
-        newExcludeConditions.delete(condition)
-        setExcludeConditions(newExcludeConditions)
-      } else {
-        newIncludeConditions.delete(condition)
-      }
-      setIncludeConditions(newIncludeConditions)
-    }
-  }
+  type TagAction = 'none' | 'include' | 'exclude'
+  const actionOf = (condition: string): TagAction =>
+    includeConditions.has(condition) ? 'include' : excludeConditions.has(condition) ? 'exclude' : 'none'
 
-  const handleCategorySelectAll = (category: string, conditions: ConditionInfo[]) => {
-    // Clear preset selection when manually changing conditions
+  const setActions = (conditions: string[], action: TagAction) => {
     setSelectedPresetId('')
-    
-    const conditionNames = conditions.map(c => c.condition)
-    
-    if (selectedMode === 'exclude') {
-      const newExcludeConditions = new Set([...excludeConditions, ...conditionNames])
-      const newIncludeConditions = new Set(includeConditions)
-      conditionNames.forEach(name => newIncludeConditions.delete(name))
-      setExcludeConditions(newExcludeConditions)
-      setIncludeConditions(newIncludeConditions)
-    } else {
-      const newIncludeConditions = new Set([...includeConditions, ...conditionNames])
-      const newExcludeConditions = new Set(excludeConditions)
-      conditionNames.forEach(name => newExcludeConditions.delete(name))
-      setIncludeConditions(newIncludeConditions)
-      setExcludeConditions(newExcludeConditions)
+    const include = new Set(includeConditions)
+    const exclude = new Set(excludeConditions)
+    for (const c of conditions) {
+      include.delete(c)
+      exclude.delete(c)
+      if (action === 'include') include.add(c)
+      if (action === 'exclude') exclude.add(c)
     }
-  }
-
-  const handleCategorySelectNone = (category: string, conditions: ConditionInfo[]) => {
-    // Clear preset selection when manually changing conditions
-    setSelectedPresetId('')
-    
-    const conditionNames = conditions.map(c => c.condition)
-    
-    if (selectedMode === 'exclude') {
-      const newExcludeConditions = new Set(excludeConditions)
-      conditionNames.forEach(name => newExcludeConditions.delete(name))
-      setExcludeConditions(newExcludeConditions)
-    } else {
-      const newIncludeConditions = new Set(includeConditions)
-      conditionNames.forEach(name => newIncludeConditions.delete(name))
-      setIncludeConditions(newIncludeConditions)
-    }
+    setIncludeConditions(include)
+    setExcludeConditions(exclude)
   }
 
   if (isLoading) {
@@ -488,15 +391,7 @@ export function ConditionSelectionModal({
     return null
   }
 
-  const isConditionSelected = (condition: string) => {
-    if (selectedMode === 'exclude') {
-      return excludeConditions.has(condition)
-    } else {
-      return includeConditions.has(condition)
-    }
-  }
-
-  const totalSelected = selectedMode === 'exclude' ? excludeConditions.size : includeConditions.size
+  const ruleCase = conditionCase(excludeConditions, includeConditions)
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -549,41 +444,15 @@ export function ConditionSelectionModal({
             </Button>
           </div>
 
-          {/* Mode Selection and Search */}
-          <div className="flex flex-col sm:flex-row sm:items-center space-y-4 sm:space-y-0 sm:space-x-4">
-            <div className="flex items-center space-x-2">
-              <Label htmlFor="mode-exclude" className="text-sm font-medium">{t('Mode:')}</Label>
-              <div className="flex items-center space-x-1">
-                <Button
-                  variant={selectedMode === 'exclude' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setSelectedMode('exclude')}
-                >
-                  <EyeOff className="h-4 w-4 mr-1" />
-                  {t('Exclude ({count})', { count: excludeConditions.size })}
-                </Button>
-                <Button
-                  variant={selectedMode === 'include' ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setSelectedMode('include')}
-                >
-                  <Eye className="h-4 w-4 mr-1" />
-                  {t('Include Only ({count})', { count: includeConditions.size })}
-                </Button>
-              </div>
-            </div>
-            
-            <div className="flex-1 w-full sm:w-auto">
-              <div className="relative">
-                <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder={t('Search conditions...')}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 w-full"
-                />
-              </div>
-            </div>
+          {/* Search */}
+          <div className="relative">
+            <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder={t('Search conditions...')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-8 w-full"
+            />
           </div>
 
           {/* Keyboard Shortcuts Help */}
@@ -605,11 +474,11 @@ export function ConditionSelectionModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <div className="space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">{t('Select All:')}</span>
+                      <span className="text-muted-foreground">{t('Exclude all:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Ctrl+A</kbd>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">{t('Deselect All:')}</span>
+                      <span className="text-muted-foreground">{t('Clear all:')}</span>
                       <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs">Ctrl+D</kbd>
                     </div>
                     <div className="flex justify-between">
@@ -650,16 +519,25 @@ export function ConditionSelectionModal({
                   value={bulkPattern}
                   onChange={(e) => setBulkPattern(e.target.value)}
                   className="text-sm"
-                  onKeyDown={(e) => e.key === 'Enter' && handleBulkPatternSelect()}
+                  onKeyDown={(e) => e.key === 'Enter' && handleBulkPattern('exclude')}
                 />
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={handleBulkPatternSelect}
+                  onClick={() => handleBulkPattern('include')}
                   disabled={!bulkPattern.trim()}
                   className="shrink-0"
                 >
-                  {t('Apply')}
+                  {t('Include matching')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleBulkPattern('exclude')}
+                  disabled={!bulkPattern.trim()}
+                  className="shrink-0"
+                >
+                  {t('Exclude matching')}
                 </Button>
               </div>
             </div>
@@ -672,7 +550,7 @@ export function ConditionSelectionModal({
                     <span className="font-medium">{t('Impact:')}</span> {t('{affected}/{total} files ({percent}%)', { affected: impactPreview.affectedFiles, total: impactPreview.totalFiles, percent: impactPreview.impactPercentage })}
                   </div>
                   <div>
-                    <span className="font-medium">{t('Conditions:')}</span> {impactPreview.affectedConditions} {impactPreview.mode === 'exclude' ? t('excluded') : t('included')}
+                    <span className="font-medium">{t('Conditions:')}</span> {t('{count} excluded', { count: impactPreview.excludedTags })}
                   </div>
                 </div>
                 <Button
@@ -692,8 +570,9 @@ export function ConditionSelectionModal({
             <div className="space-y-6">
               {Object.entries(filteredConditions).map(([category, conditions]) => {
                 const IconComponent = categoryIcons[category as keyof typeof categoryIcons]
-                const allSelected = conditions.every(c => isConditionSelected(c.condition))
-                const someSelected = conditions.some(c => isConditionSelected(c.condition))
+                const names = conditions.map(c => c.condition)
+                const allExcluded = names.every(c => actionOf(c) === 'exclude')
+                const anySet = names.some(c => actionOf(c) !== 'none')
                 
                 return (
                   <div key={category} className="space-y-3">
@@ -709,22 +588,22 @@ export function ConditionSelectionModal({
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleCategorySelectAll(category, conditions)}
-                          disabled={allSelected}
+                          onClick={() => setActions(names, 'exclude')}
+                          disabled={allExcluded}
                           className="text-xs h-7"
                         >
-                          <CheckSquare className="h-3 w-3 mr-1" />
-                          {t('All')}
+                          <EyeOff className="h-3 w-3 mr-1" />
+                          {t('Exclude all')}
                         </Button>
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleCategorySelectNone(category, conditions)}
-                          disabled={!someSelected}
+                          onClick={() => setActions(names, 'none')}
+                          disabled={!anySet}
                           className="text-xs h-7"
                         >
                           <Square className="h-3 w-3 mr-1" />
-                          {t('None')}
+                          {t('Clear')}
                         </Button>
                       </div>
                     </div>
@@ -735,25 +614,47 @@ export function ConditionSelectionModal({
                     
                     <div className="space-y-2 pl-6">
                       {conditions.map((conditionInfo) => (
-                        <div key={conditionInfo.condition} className="flex items-start space-x-3 p-2 rounded-md hover:bg-muted/50">
-                          <Checkbox
-                            id={conditionInfo.condition}
-                            checked={isConditionSelected(conditionInfo.condition)}
-                            onCheckedChange={(checked) => 
-                              handleConditionToggle(conditionInfo.condition, checked as boolean)
-                            }
-                          />
+                        <div key={conditionInfo.condition} className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3 p-2 rounded-md hover:bg-muted/50">
+                          {/* like Flare's target editor: no setting, Include or Exclude */}
+                          <div role="radiogroup" aria-label={conditionInfo.condition} className="inline-flex shrink-0 rounded-md border border-input p-0.5 text-xs">
+                            {(['none', 'include', 'exclude'] as const).map(action => {
+                              const active = actionOf(conditionInfo.condition) === action
+                              const label = action === 'none' ? t('No setting') : action === 'include' ? t('Include') : t('Exclude')
+                              return (
+                                <button
+                                  key={action}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={active}
+                                  aria-label={`${label}: ${conditionInfo.condition}`}
+                                  title={label}
+                                  onClick={() => setActions([conditionInfo.condition], action)}
+                                  className={
+                                    'rounded px-2 py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
+                                    (active
+                                      ? action === 'exclude'
+                                        ? 'bg-destructive text-destructive-foreground'
+                                        : action === 'include'
+                                          ? 'bg-primary text-primary-foreground'
+                                          : 'bg-muted text-foreground'
+                                      : 'text-muted-foreground hover:text-foreground')
+                                  }
+                                >
+                                  {action === 'none' ? '–' : label}
+                                </button>
+                              )
+                            })}
+                          </div>
                           <div className="flex-1 space-y-1">
-                            <div className="flex items-center space-x-2">
-                              <Label
-                                htmlFor={conditionInfo.condition}
-                                className="text-sm font-medium cursor-pointer"
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={'text-sm font-medium ' + (isTagExcluded(conditionInfo.condition, excludeConditions, includeConditions) ? 'line-through text-muted-foreground' : '')}
                               >
                                 <HighlightedText 
                                   text={conditionInfo.condition} 
                                   searchTerm={searchQuery} 
                                 />
-                              </Label>
+                              </span>
                               {conditionInfo.isDeprecated && (
                                 <Badge variant="destructive" className="text-xs">
                                   {t('Deprecated')}
@@ -786,11 +687,16 @@ export function ConditionSelectionModal({
 
         <DialogFooter className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
           <div className="text-sm text-muted-foreground text-center sm:text-left">
-            {selectedMode === 'exclude'
-              ? t('Excluding: {count} condition(s)', { count: totalSelected })
-              : totalSelected > 0
-                ? t('Including only: {count} condition(s); content with other conditions is left out', { count: totalSelected })
-                : t('Select at least one condition to include.')}
+            <div className="font-medium text-foreground">
+              {t('Include: {included} · Exclude: {excluded}', { included: includeConditions.size, excluded: excludeConditions.size })}
+            </div>
+            <div className="max-w-md">
+              {ruleCase === 'none'
+                ? t('No filtering: all content is converted.')
+                : ruleCase === 'include-only'
+                  ? t('Only included tags are set: content with any other tag is left out (Flare rule).')
+                  : t('Content with an excluded tag is left out, unless it also has an included tag. Tags without a setting are kept (Flare rule).')}
+            </div>
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-2">
             <Button variant="outline" onClick={handleReset}>
@@ -799,7 +705,7 @@ export function ConditionSelectionModal({
             <Button variant="outline" onClick={onClose}>
               {t('Cancel')}
             </Button>
-            <Button onClick={handleConfirm} disabled={!canConfirm} title={canConfirm ? undefined : t('Select at least one condition to include.')}>
+            <Button onClick={handleConfirm}>
               {t('Continue with Selection')}
             </Button>
           </div>
@@ -837,8 +743,7 @@ export function ConditionSelectionModal({
               />
             </div>
             <div className="text-sm text-muted-foreground">
-              <div>Excluding: {excludeConditions.size} conditions</div>
-              <div>Including: {includeConditions.size} conditions</div>
+              {t('Include: {included} · Exclude: {excluded}', { included: includeConditions.size, excluded: excludeConditions.size })}
             </div>
           </div>
           <DialogFooter className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">

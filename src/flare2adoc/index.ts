@@ -10,9 +10,10 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, extname, join, relative, resolve } from 'path';
 import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
 import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
-import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
+import { loadConditionTags, loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
 import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
 import { walkMedia, walkTopics } from './files';
+import { loadTargets, optionsForTarget, selectTargets, targetFolders, targetToc, type FlareTarget } from './targets';
 
 export { FlareAsciiDocConverter } from './converter';
 
@@ -22,8 +23,11 @@ export interface GlossaryFileOptions {
   title?: string;
 }
 export { loadProject, findProjectRoot } from './project';
+export { loadTargets, parseTarget, selectTargets, type FlareTarget } from './targets';
 export {
   convertProjectToWriterside,
+  convertProjectTargetsToWriterside,
+  type WritersideTargetRun,
   convertTopicFileToWriterside,
   convertTopicHtmlToWriterside,
   renderVList,
@@ -35,8 +39,12 @@ export {
 export interface Flare2AdocOptions {
   /** Condition tags to exclude, e.g. ["Status.XX Deprecated"]. */
   excludeConditions?: string[];
-  /** "Include only": every other condition tag counts as excluded (an included tag wins). */
+  /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
+  /** Flare condition expression (a target's ConditionTagExpression), on top of the lists. */
+  conditionExpression?: string;
+  /** Tags defined in the project's tag sets; other tags are ignored (set from the project when converting one). */
+  knownConditions?: string[];
   /** Write variable values into the text instead of {attribute} references. */
   inlineVariables?: boolean;
   /** Name output files after the topic title (h1), e.g. "first-document.adoc" (default false). */
@@ -45,6 +53,10 @@ export interface Flare2AdocOptions {
   collapsible?: boolean;
   /** Create one master document per Flare TOC (default true). */
   books?: boolean;
+  /** Build books only from these TOC files (absolute paths); default: all TOCs of the project. */
+  tocs?: string[];
+  /** Variable values that replace the project's ("Set.Name" → value), e.g. from a target. */
+  variableOverrides?: Map<string, string>;
   /** Copy referenced images/videos/files into the output (default true). */
   copyResources?: boolean;
   /** Additionally copy every image/media file below the content root, used or not (default false). */
@@ -104,6 +116,8 @@ function variablesFile(vars: Map<string, string>): string {
 export function convertProject(input: string, outDir: string, options: Flare2AdocOptions = {}): ProjectReport {
   clearCache();
   const project = loadProject(input);
+  options = { ...options, knownConditions: options.knownConditions ?? loadConditionTags(project.root) };
+  options.variableOverrides?.forEach((v, k) => project.variables.set(k, v));
   outDir = resolve(outDir);
   const skip = new Set(
     options.skipFolders ??
@@ -127,7 +141,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     missingResources: [],
     warnings: [],
   };
-  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions,
+  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors (anchor ids must be unique when topics are combined into a book)
@@ -221,6 +235,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     glossary,
     excludeConditions: options.excludeConditions,
     includeConditions: options.includeConditions,
+    conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
   });
   active.forEach((f, idx) => {
     options.onProgress?.(idx, active.length, f);
@@ -283,7 +298,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
   }
 
   if (options.books !== false) {
-    for (const toc of project.tocs) {
+    for (const toc of selectTocs(project, options.tocs)) {
       const book = buildBook(toc, project, titles, outDir, usesVars, (f, inBook) => {
         current = f;
         const env: ConvertEnv = {
@@ -378,8 +393,9 @@ export interface SingleResult {
 export function convertTopicFile(file: string, options: Flare2AdocOptions = {}): SingleResult {
   const abs = resolve(file);
   const project = loadProject(abs);
+  options = { ...options, knownConditions: options.knownConditions ?? loadConditionTags(project.root) };
   const warnings: string[] = [];
-  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions,
+  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     warn: (m) => warnings.push(m) });
   return convertLoaded(doc, project, options, warnings, true);
 }
@@ -391,7 +407,7 @@ export function convertTopicHtml(
 ): SingleResult {
   const fake = resolve('/flare-upload', options.fileName || 'topic.htm');
   const warnings: string[] = [];
-  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions,
+  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     warn: (m) => warnings.push(m) });
   const project: FlareProject = {
     root: dirname(fake),
@@ -416,7 +432,7 @@ function convertLoaded(
     if (!inProject) return null;
     if (!cache.has(p)) {
       try {
-        const d = loadDoc(p, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions });
+        const d = loadDoc(p, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions });
         cache.set(p, { title: d.title, anchors: anchorTexts(d) });
       } catch {
         cache.set(p, null);
@@ -445,6 +461,7 @@ function convertLoaded(
     glossary,
     excludeConditions: options.excludeConditions,
     includeConditions: options.includeConditions,
+    conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
   };
   const res = new FlareAsciiDocConverter(env).convert(doc.body);
   return {
@@ -466,13 +483,13 @@ export function renderGlossaryDocument(
   docPath: string,
   outDocRel: string,
   glossary: GlossaryFileOptions = {},
-  conditions: { excludeConditions?: string[]; includeConditions?: string[] } = {},
+  conditions: { excludeConditions?: string[]; includeConditions?: string[]; conditionExpression?: string; knownConditions?: string[] } = {},
 ): string | null {
-  const { excludeConditions, includeConditions } = conditions;
+  const { excludeConditions, includeConditions, conditionExpression, knownConditions } = conditions;
   const entries = loadGlossary(project.root);
   if (!entries.length) return null;
   const html = '<html><body><MadCap:glossaryProxy style="mc-glossary-headings: true;" /></body></html>';
-  const doc = loadHtml(html, docPath, { excludeConditions, includeConditions });
+  const doc = loadHtml(html, docPath, { excludeConditions, includeConditions, conditionExpression, knownConditions });
   const title = glossary.title || 'Glossary';
   const res = new FlareAsciiDocConverter({
     docPath,
@@ -486,8 +503,68 @@ export function renderGlossaryDocument(
     glossary: entries,
     excludeConditions,
     includeConditions,
+    conditionExpression,
+    knownConditions,
   }).convert(doc.body);
   if (!res.adoc.includes('::')) return null;
   // as a book appendix the glossary is a level-1 section of the including book
   return glossary.format === 'book-appendix' ? res.adoc.replace(/^= (.*)$/m, '[appendix]\n== $1') : res.adoc;
+}
+
+// ---------------------------------------------------------------------------
+// Targets
+
+export interface TargetRun {
+  target: FlareTarget;
+  /** Folder of this target's output (below the output folder). */
+  outDir: string;
+  report?: ProjectReport;
+  /** Why nothing was written for this target. */
+  skippedReason?: string;
+}
+
+export interface TargetsReport {
+  projectRoot: string;
+  targets: TargetRun[];
+  warnings: string[];
+}
+
+/**
+ * One conversion per Flare target: its condition expression, master TOC and variable overrides
+ * apply, the result lands in `<out>/<target>/` with the target's TOC as the only book.
+ * `options.targetNames` limits the run to some targets (default: all).
+ */
+export function convertProjectTargets(
+  input: string,
+  outDir: string,
+  options: Flare2AdocOptions & { targetNames?: string[] } = {},
+): TargetsReport {
+  const project = loadProject(input);
+  const all = loadTargets(project);
+  const chosen = selectTargets(all, options.targetNames);
+  const report: TargetsReport = { projectRoot: project.root, targets: [], warnings: [] };
+  if (!all.length) report.warnings.push('The project has no targets (Project/Targets/*.fltar).');
+  if (options.targetNames?.length && chosen.length < options.targetNames.length) {
+    report.warnings.push(`Not all requested targets exist; available: ${all.map((t) => t.name).join(', ') || '(none)'}`);
+  }
+  const folders = targetFolders(chosen);
+  for (const target of chosen) {
+    report.warnings.push(...target.warnings);
+    const run: TargetRun = { target, outDir: join(resolve(outDir), folders.get(target)!) };
+    report.targets.push(run);
+    const { toc, note } = targetToc(target, project);
+    if (note) report.warnings.push(note);
+    if (!toc) {
+      run.skippedReason = 'no TOC';
+      continue;
+    }
+    const opts = optionsForTarget(target, { ...options, books: true, knownConditions: options.knownConditions ?? loadConditionTags(project.root) }, toc);
+    const dropped = conditionFilter(opts);
+    if (!tocTopicLinks(toc, project, dropped).length) {
+      run.skippedReason = 'master TOC has no topics';
+      continue;
+    }
+    run.report = convertProject(input, run.outDir, opts);
+  }
+  return report;
 }

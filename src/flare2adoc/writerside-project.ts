@@ -11,18 +11,27 @@ import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs
 import { basename, dirname, extname, join, resolve } from 'path';
 import { walkMedia, walkTopics } from './files';
 import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
-import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type TocEntry } from './project';
+import { loadConditionTags, loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type TocEntry } from './project';
 import { fsPath, nfc, relPosix, slug, writersideId } from './util';
+import { loadTargets, optionsForTarget, selectTargets, targetFolders, targetToc, type FlareTarget } from './targets';
 import { FlareWritersideConverter, type WritersideEnv } from './writerside';
 
 export interface WritersideProjectOptions {
   excludeConditions?: string[];
-  /** "Include only": every other condition tag counts as excluded (an included tag wins). */
+  /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
+  /** Flare condition expression (a target's ConditionTagExpression), on top of the lists. */
+  conditionExpression?: string;
+  /** Tags defined in the project's tag sets; other tags are ignored (set from the project when converting one). */
+  knownConditions?: string[];
   /** Dropdowns as collapsible chapters (default true). */
   collapsible?: boolean;
   /** One instance (.tree) per Flare TOC (default true). */
   instances?: boolean;
+  /** Instances only from these TOC files (absolute paths); default: all TOCs. */
+  tocs?: string[];
+  /** Variable values that replace the project's ("Set.Name" → value), e.g. from a target. */
+  variableOverrides?: Map<string, string>;
   /** Copy referenced images/videos (default true). */
   copyResources?: boolean;
   /** Also copy every image/media file of the project, used or not (default false). */
@@ -79,6 +88,8 @@ export function renderVList(variables: Map<string, string>, varNames: Map<string
 export function convertProjectToWriterside(input: string, outDir: string, options: WritersideProjectOptions = {}): WritersideReport {
   clearCache();
   const project = loadProject(input);
+  options = { ...options, knownConditions: options.knownConditions ?? loadConditionTags(project.root) };
+  options.variableOverrides?.forEach((v, k) => project.variables.set(k, v));
   outDir = resolve(outDir);
   const skip = new Set(
     options.skipFolders ??
@@ -100,7 +111,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
     missingMedia: [],
     warnings: [],
   };
-  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m: string) => report.warnings.push(m) };
+  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors
   const titles = new Map<string, string>();
@@ -182,6 +193,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
       glossary,
       excludeConditions: options.excludeConditions,
       includeConditions: options.includeConditions,
+      conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
       collapsible: options.collapsible,
     };
     const res = new FlareWritersideConverter(env).convert(loadDoc(f, loadOpts).body);
@@ -246,7 +258,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
 
   const dropped = conditionFilter(options);
   if (options.instances !== false && project.tocs.length) {
-    for (const toc of project.tocs) {
+    for (const toc of selectTocs(project, options.tocs)) {
       const used = new Set<string>();
       let start = '';
       const resolveTitle = (t: string | undefined) =>
@@ -324,8 +336,9 @@ export interface WritersideTopicResult {
 export function convertTopicFileToWriterside(file: string, options: WritersideProjectOptions = {}): WritersideTopicResult {
   const abs = nfc(resolve(file));
   const project: FlareProject = loadProject(abs);
+  options = { ...options, knownConditions: options.knownConditions ?? loadConditionTags(project.root) };
   const warnings: string[] = [];
-  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m) => warnings.push(m) });
   return convertSingle(doc, project, options, warnings, true);
 }
 
@@ -336,7 +349,7 @@ export function convertTopicHtmlToWriterside(
 ): WritersideTopicResult {
   const fake = resolve('/flare-upload', options.fileName || 'topic.htm');
   const warnings: string[] = [];
-  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m) => warnings.push(m) });
   const project: FlareProject = {
     root: dirname(fake),
     contentRoot: dirname(fake),
@@ -372,6 +385,7 @@ function convertSingle(
     glossary: inProject ? loadGlossary(project.root) : undefined,
     excludeConditions: options.excludeConditions,
     includeConditions: options.includeConditions,
+    conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     collapsible: options.collapsible,
   }).convert(doc.body);
   return {
@@ -381,4 +395,47 @@ function convertSingle(
     media,
     vlist: res.usedVariables.size ? renderVList(project.variables, varNames, res.usedVariables) : '',
   };
+}
+
+export interface WritersideTargetRun {
+  target: FlareTarget;
+  outDir: string;
+  report?: WritersideReport;
+  skippedReason?: string;
+}
+
+/** One Writerside module per Flare target (see convertProjectTargets): `<out>/<target>/`. */
+export function convertProjectTargetsToWriterside(
+  input: string,
+  outDir: string,
+  options: WritersideProjectOptions & { targetNames?: string[] } = {},
+): { projectRoot: string; targets: WritersideTargetRun[]; warnings: string[] } {
+  const project = loadProject(input);
+  const all = loadTargets(project);
+  const chosen = selectTargets(all, options.targetNames);
+  const warnings: string[] = [];
+  const targets: WritersideTargetRun[] = [];
+  if (!all.length) warnings.push('The project has no targets (Project/Targets/*.fltar).');
+  if (options.targetNames?.length && chosen.length < options.targetNames.length) {
+    warnings.push(`Not all requested targets exist; available: ${all.map((t) => t.name).join(', ') || '(none)'}`);
+  }
+  const folders = targetFolders(chosen);
+  for (const target of chosen) {
+    warnings.push(...target.warnings);
+    const run: WritersideTargetRun = { target, outDir: join(resolve(outDir), folders.get(target)!) };
+    targets.push(run);
+    const { toc, note } = targetToc(target, project);
+    if (note) warnings.push(note);
+    if (!toc) {
+      run.skippedReason = 'no TOC';
+      continue;
+    }
+    const opts = optionsForTarget(target, { ...options, instances: true, knownConditions: options.knownConditions ?? loadConditionTags(project.root) }, toc);
+    if (!tocTopicLinks(toc, project, conditionFilter(opts)).length) {
+      run.skippedReason = 'master TOC has no topics';
+      continue;
+    }
+    run.report = convertProjectToWriterside(input, run.outDir, opts);
+  }
+  return { projectRoot: project.root, targets, warnings };
 }

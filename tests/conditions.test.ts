@@ -12,38 +12,43 @@ import { matchPresetConditions } from '../lib/condition-presets';
 const FIXTURE = join(__dirname, 'fixtures', 'flare2adoc-project');
 const set = (...t: string[]) => new Set(t);
 
-describe('isExcludedBy', () => {
-  it('keeps content without conditions in every mode', () => {
+describe('isExcludedBy (Flare rules)', () => {
+  it('keeps content without conditions in every case', () => {
     expect(isExcludedBy(undefined, set('A.x'))).toBe(false);
     expect(isExcludedBy('', set(), set('A.x'))).toBe(false);
   });
 
-  it('exclude: drops content only when all of its tags are excluded', () => {
-    expect(isExcludedBy('A.x', set('A.x'))).toBe(true);
-    expect(isExcludedBy('A.x, A.y', set('A.x'))).toBe(false);
-    expect(isExcludedBy('A.x, A.y', set('A.x', 'A.y'))).toBe(true);
-    expect(isExcludedBy('A.y', set('A.x'))).toBe(false);
+  it('no settings: everything is included', () => {
+    expect(isExcludedBy('A.x, A.y', set(), set())).toBe(false);
   });
 
-  it('include only: keeps content with at least one included tag', () => {
+  it('exclusions only: one excluded tag drops the content, tags without a setting stay', () => {
+    expect(isExcludedBy('A.x', set('A.x'))).toBe(true);
+    expect(isExcludedBy('A.y', set('A.x'))).toBe(false);
+    // MadCap's example: Beginner excluded, a paragraph with Beginner and Advanced is left out
+    expect(isExcludedBy('Level.Beginner, Level.Advanced', set('Level.Beginner'))).toBe(true);
+  });
+
+  it('an included tag overrides an exclusion (MadCap: include Advanced to keep the shared paragraph)', () => {
+    expect(isExcludedBy('Level.Beginner, Level.Advanced', set('Level.Beginner'), set('Level.Advanced'))).toBe(false);
+    expect(isExcludedBy('Level.Beginner', set('Level.Beginner'), set('Level.Advanced'))).toBe(true);
+  });
+
+  it('includes and excludes: tags without a setting are included', () => {
+    expect(isExcludedBy('Status.Done', set('Target.Online'), set('Target.PDF'))).toBe(false);
+    expect(isExcludedBy('Status.Done, Target.Online', set('Target.Online'), set('Target.PDF'))).toBe(true);
+  });
+
+  it('includes only: every tag that is not included is excluded', () => {
     expect(isExcludedBy('A.x', set(), set('A.x'))).toBe(false);
     expect(isExcludedBy('A.y', set(), set('A.x'))).toBe(true);
     expect(isExcludedBy('A.x, A.y', set(), set('A.x'))).toBe(false);
     expect(isExcludedBy('A.y, A.z', set(), set('A.x'))).toBe(true);
   });
 
-  it('an included tag wins over the same tag in the exclude list', () => {
-    expect(isExcludedBy('A.x', set('A.x'), set('A.x'))).toBe(false);
-    expect(isExcludedBy('A.y', set('A.x'), set('A.x'))).toBe(true);
-  });
-
-  it('an empty include list does not filter', () => {
-    expect(isExcludedBy('A.y', set(), set())).toBe(false);
-  });
-
   it('normalises spaces and no-break spaces in tag names', () => {
     const dropped = conditionFilter({ includeConditions: ['Status.4 Completed'] });
-    expect(dropped('Status.4  Completed')).toBe(false);
+    expect(dropped('Status.4\u00a0 Completed')).toBe(false);
     expect(dropped('Status.Draft')).toBe(true);
   });
 });
@@ -61,9 +66,9 @@ describe('loadHtml with conditions', () => {
     expect(doc.$('p').map((_, p) => doc.$(p).text()).get()).toEqual(['always', 'print', 'print and internal']);
   });
 
-  it('exclude drops only fully excluded content', () => {
+  it('exclude drops content with the excluded tag, also when it has other tags', () => {
     const doc = loadHtml(html, '/x/topic.htm', { excludeConditions: ['Default.Internal'] });
-    expect(doc.$('p').map((_, p) => doc.$(p).text()).get()).toEqual(['always', 'print', 'online', 'print and internal']);
+    expect(doc.$('p').map((_, p) => doc.$(p).text()).get()).toEqual(['always', 'print', 'online']);
     expect(loadHtml(html, '/x/topic.htm', {}).$('p')).toHaveLength(5);
   });
 
@@ -74,7 +79,7 @@ describe('loadHtml with conditions', () => {
   });
 });
 
-describe('project conversion with include only', () => {
+describe('project conversion with conditions', () => {
   let work: string;
   let project: string;
 

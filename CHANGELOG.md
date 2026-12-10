@@ -7,29 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Conditions follow Flare's rules for a target** (MadCap help, "Associating Conditions With Targets"):
+  with exclusions, tags without a setting stay; with only included tags, every other tag is excluded; content
+  is kept when one of its tags is included, otherwise left out when one of its tags is excluded. Before, content
+  was only dropped when all of its tags were excluded, and includes plus excludes acted like "include only".
+  Rules in `src/flare2adoc/conditions.ts`, shared by the converter and the dialog.
+- **Condition dialog like Flare's target editor:** every tag is set to Include, Exclude or no setting (no
+  more modes); the footer says which Flare rule applies; bulk pattern can include or exclude; the impact
+  preview counts files with an excluded tag. The *Print Output* preset includes print/PDF tags and excludes
+  online ones, like a Flare print target.
+
 ### Fixed
-- **Include only** in the condition dialog had no effect: the list reached the server but was never applied,
-  so all conditional content was converted. Now `includeConditions` is applied everywhere (elements,
-  snippets, topic-level conditions, glossary entries, TOC entries). Rule: a tag is off when it is excluded, or
-  when an include list is given and the tag is not in it; an included tag wins; content is dropped only when
-  all of its tags are off; untagged content always stays. CLI: `--include Set.Tag`.
-- The dialog sends only the list of the active mode, and *Include only* cannot be confirmed without a tag.
+- **Included conditions had no effect:** the dialog sent `includeConditions`, but the converter never applied
+  them. They are now applied everywhere (elements, snippets, topic-level conditions, glossary entries, TOC
+  entries). CLI: `--include Set.Tag`.
 - Presets now select the project's tags: built-in presets name plain tags ("Draft", "Print-Only"), which never
   matched the project's `Set.Tag` names, so they selected nothing.
 - Opening the dialog no longer overwrites a restored preset with the recommended exclusions, and Ctrl+A no
   longer resets to them.
 - Conditions on TOC entries (`Conditions="…"` in `.fltoc`) are applied to books and Writerside instances.
 - Writerside instances: children of a TOC entry without title and topic were walked twice.
-- Preset *Print Output* now only excludes (online-only, internal). With its include list it switched to
-  *Include only* and dropped all content with other tags. Presets that name exclusions always start in
-  *Exclude*; only presets with nothing but tags to keep (*Draft Review*, *Maintenance Review*) use *Include only*.
 
 ### Tests
-- `tests/flare-target-semantics.test.ts`: condition semantics as checked against a Flare PDF build of a real
-  project (Spend EN, 97 % of the book's text lines found in Flare's PDF): a Flare target's `include[]` does not
-  restrict, tags it does not mention stay; *Include only* is stricter.
+- `tests/conditions.test.ts`: Flare's condition rules, including the examples from the MadCap help.
+- `tests/flare-target-semantics.test.ts`: checked against a Flare PDF build of a real project (Spend EN,
+  target `include[PDF], exclude[Online Help]`; 97 % of the book's text lines found in Flare's PDF).
 
 ### Added
+- **Flare targets (`.fltar`)**: `src/flare2adoc/targets.ts` reads the condition expression, the TOC and
+  variable overrides (`Name="Set/Name"`, DateTime values formatted). A target without a TOC uses the project's
+  primary TOC, else the first TOC (MadCap help, "Primary TOC").
+- **Condition expressions** (`conditions.ts`): Basic and Advanced mode, `and` / `or` / `not` / parentheses,
+  quoted or bare tags; evaluated with Flare's rules for include and exclude. Option `conditionExpression`
+  for project and topic conversion.
+- **Tags that no tag set defines are ignored** (`loadConditionTags`, `Project/ConditionTagSets/*.flcts`),
+  as Flare does; tags named by the user still count. Found by comparing with Flare HTML5 builds: with an
+  include-only expression, topics carrying only such a tag were in Flare's output.
+- `convertProjectTargets` / `convertProjectTargetsToWriterside` write one folder per target with its TOC as
+  the only book or instance; targets whose TOC has no topics are skipped. CLI: `--targets`,
+  `--target <Name>`, `--list-targets`. Web app: switch *One output per Flare target* (shown when the project
+  contains `.fltar` files); `BatchService` option `useTargets`.
+- Options `tocs` and `variableOverrides` for project conversion (AsciiDoc and Writerside).
 - **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
   build, `lib/word-in-browser.ts`); only the text goes to the server (upload bundle), so large Word files with
   pictures also convert on Netlify. Single Word files download as a ZIP with `images/`.
