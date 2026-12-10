@@ -8,9 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { BookOpen } from 'lucide-react'
 import { useConversionStore } from '@/stores/useConversionStore'
+import { useT } from '@/lib/i18n'
 
 /** Glossary file from the Flare glossaries (Project/Glossaries/*.flglo), AsciiDoc output. */
 export function GlossaryOptions() {
+  const t = useT()
   const { options, updateGlossaryOptions } = useConversionStore()
   const glossaryOptions = options.glossaryOptions || {}
   const enabled = glossaryOptions.includeGlossary !== false
@@ -20,7 +22,7 @@ export function GlossaryOptions() {
       <AccordionTrigger>
         <div className="flex items-center gap-2">
           <BookOpen className="h-4 w-4" />
-          Glossary
+          {t('Glossary')}
         </div>
       </AccordionTrigger>
       <AccordionContent>
@@ -32,16 +34,16 @@ export function GlossaryOptions() {
                 checked={enabled}
                 onCheckedChange={(checked) => updateGlossaryOptions({ includeGlossary: checked })}
               />
-              <Label htmlFor="include-glossary">Glossary file from the Flare glossaries</Label>
+              <Label htmlFor="include-glossary">{t('Glossary file from the Flare glossaries')}</Label>
             </div>
             <p className="text-xs text-muted-foreground">
-              AsciiDoc only (Writerside: glossary topics are converted where Flare shows them). Needs the Project folder.
+              {t('AsciiDoc only (Writerside: glossary topics are converted where Flare shows them). Needs the Project folder.')}
             </p>
           </div>
           {enabled && (
             <div className="ml-6 space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="glossary-title">Title</Label>
+                <Label htmlFor="glossary-title">{t('Title')}</Label>
                 <Input
                   id="glossary-title"
                   value={glossaryOptions.glossaryTitle || 'Glossary'}
@@ -49,7 +51,7 @@ export function GlossaryOptions() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="glossary-format">Format</Label>
+                <Label htmlFor="glossary-format">{t('Format')}</Label>
                 <Select
                   value={glossaryOptions.glossaryFormat || 'separate'}
                   onValueChange={(value: 'separate' | 'book-appendix') => updateGlossaryOptions({ glossaryFormat: value })}
@@ -58,8 +60,8 @@ export function GlossaryOptions() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="separate">glossary.adoc (own document)</SelectItem>
-                    <SelectItem value="book-appendix">appendices/glossary.adoc (book appendix)</SelectItem>
+                    <SelectItem value="separate">{t('glossary.adoc (own document)')}</SelectItem>
+                    <SelectItem value="book-appendix">{t('appendices/glossary.adoc (book appendix)')}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

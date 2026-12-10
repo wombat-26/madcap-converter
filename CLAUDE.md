@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**MadCap Converter** - A comprehensive Next.js web application that converts MadCap Flare source files to AsciiDoc and Writerside Markdown. Provides both modern web interface and MCP server capabilities for AI workflow integration.
+**MadCap Converter** - Next.js web application and command line tool that converts MadCap Flare projects and Word documents to AsciiDoc and Writerside Markdown. There is no MCP server (removed in December 2026).
 
 ## Key Commands
 
