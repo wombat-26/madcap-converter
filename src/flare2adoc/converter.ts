@@ -71,6 +71,10 @@ export interface ConvertEnv {
   excludeConditions?: string[];
   /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
+  /** Flare condition expression of a target (see conditions.ts). */
+  conditionExpression?: string;
+  /** Tags defined in the project's tag sets; other tags are ignored (set from the project when converting one). */
+  knownConditions?: string[];
   fallbackTitle?: string;
   /**
    * Book mode: the topic becomes part of one combined book document located at

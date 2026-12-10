@@ -11,15 +11,19 @@ import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs
 import { basename, dirname, extname, join, resolve } from 'path';
 import { walkMedia, walkTopics } from './files';
 import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
-import { loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type TocEntry } from './project';
+import { loadConditionTags, loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type TocEntry } from './project';
 import { fsPath, nfc, relPosix, slug, writersideId } from './util';
-import { loadTargets, optionsForTarget, selectTargets, targetFolders, type FlareTarget } from './targets';
+import { loadTargets, optionsForTarget, selectTargets, targetFolders, targetToc, type FlareTarget } from './targets';
 import { FlareWritersideConverter, type WritersideEnv } from './writerside';
 
 export interface WritersideProjectOptions {
   excludeConditions?: string[];
   /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
+  /** Flare condition expression (a target's ConditionTagExpression), on top of the lists. */
+  conditionExpression?: string;
+  /** Tags defined in the project's tag sets; other tags are ignored (set from the project when converting one). */
+  knownConditions?: string[];
   /** Dropdowns as collapsible chapters (default true). */
   collapsible?: boolean;
   /** One instance (.tree) per Flare TOC (default true). */
@@ -84,6 +88,7 @@ export function renderVList(variables: Map<string, string>, varNames: Map<string
 export function convertProjectToWriterside(input: string, outDir: string, options: WritersideProjectOptions = {}): WritersideReport {
   clearCache();
   const project = loadProject(input);
+  options = { ...options, knownConditions: options.knownConditions ?? loadConditionTags(project.root) };
   options.variableOverrides?.forEach((v, k) => project.variables.set(k, v));
   outDir = resolve(outDir);
   const skip = new Set(
@@ -106,7 +111,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
     missingMedia: [],
     warnings: [],
   };
-  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m: string) => report.warnings.push(m) };
+  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors
   const titles = new Map<string, string>();
@@ -188,6 +193,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
       glossary,
       excludeConditions: options.excludeConditions,
       includeConditions: options.includeConditions,
+      conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
       collapsible: options.collapsible,
     };
     const res = new FlareWritersideConverter(env).convert(loadDoc(f, loadOpts).body);
@@ -330,8 +336,9 @@ export interface WritersideTopicResult {
 export function convertTopicFileToWriterside(file: string, options: WritersideProjectOptions = {}): WritersideTopicResult {
   const abs = nfc(resolve(file));
   const project: FlareProject = loadProject(abs);
+  options = { ...options, knownConditions: options.knownConditions ?? loadConditionTags(project.root) };
   const warnings: string[] = [];
-  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadDoc(abs, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m) => warnings.push(m) });
   return convertSingle(doc, project, options, warnings, true);
 }
 
@@ -342,7 +349,7 @@ export function convertTopicHtmlToWriterside(
 ): WritersideTopicResult {
   const fake = resolve('/flare-upload', options.fileName || 'topic.htm');
   const warnings: string[] = [];
-  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, warn: (m) => warnings.push(m) });
+  const doc = loadHtml(html, fake, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m) => warnings.push(m) });
   const project: FlareProject = {
     root: dirname(fake),
     contentRoot: dirname(fake),
@@ -378,6 +385,7 @@ function convertSingle(
     glossary: inProject ? loadGlossary(project.root) : undefined,
     excludeConditions: options.excludeConditions,
     includeConditions: options.includeConditions,
+    conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     collapsible: options.collapsible,
   }).convert(doc.body);
   return {
@@ -416,12 +424,14 @@ export function convertProjectTargetsToWriterside(
     warnings.push(...target.warnings);
     const run: WritersideTargetRun = { target, outDir: join(resolve(outDir), folders.get(target)!) };
     targets.push(run);
-    if (!target.masterToc) {
-      run.skippedReason = 'no master TOC';
+    const { toc, note } = targetToc(target, project);
+    if (note) warnings.push(note);
+    if (!toc) {
+      run.skippedReason = 'no TOC';
       continue;
     }
-    const opts = optionsForTarget(target, { ...options, instances: true });
-    if (!tocTopicLinks(target.masterToc, project, conditionFilter(opts)).length) {
+    const opts = optionsForTarget(target, { ...options, instances: true, knownConditions: options.knownConditions ?? loadConditionTags(project.root) }, toc);
+    if (!tocTopicLinks(toc, project, conditionFilter(opts)).length) {
       run.skippedReason = 'master TOC has no topics';
       continue;
     }

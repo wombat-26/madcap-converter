@@ -53,27 +53,212 @@ export function conditionCase(exclude: Set<string>, include: Set<string>): Condi
   return 'exclude';
 }
 
-export interface ConditionExpression {
-  include: string[];
-  exclude: string[];
-  /** The expression uses more than include[...]/exclude[...] (and/or/not, parentheses): only the tag lists are used. */
-  advanced: boolean;
+/** A parsed condition expression: tags joined with `and`, `or`, `not` and parentheses. */
+export type CondExpr =
+  | { kind: 'tag'; tag: string }
+  | { kind: 'not'; expr: CondExpr }
+  | { kind: 'and' | 'or'; items: CondExpr[] };
+
+/**
+ * What a target includes and excludes. `include` / `exclude` are matched against the tags of a
+ * piece of content; Flare's rules for combining them are in `isContentExcludedByRule`.
+ */
+export interface ConditionRule {
+  include?: CondExpr;
+  exclude?: CondExpr;
+}
+
+function evalExpr(e: CondExpr, tags: Set<string>): boolean {
+  switch (e.kind) {
+    case 'tag':
+      return tags.has(e.tag);
+    case 'not':
+      return !evalExpr(e.expr, tags);
+    case 'and':
+      return e.items.every((x) => evalExpr(x, tags));
+    case 'or':
+      return e.items.some((x) => evalExpr(x, tags));
+  }
+}
+
+function anyOf(tags: Iterable<string>): CondExpr | undefined {
+  const items: CondExpr[] = [...tags].map((tag) => ({ kind: 'tag', tag }));
+  return items.length ? (items.length === 1 ? items[0] : { kind: 'or', items }) : undefined;
+}
+
+function orJoin(a: CondExpr | undefined, b: CondExpr | undefined): CondExpr | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  const items = (e: CondExpr) => (e.kind === 'or' ? e.items : [e]);
+  return { kind: 'or', items: [...items(a), ...items(b)] };
+}
+
+/** Rule from include/exclude tag lists (the condition dialog, --include/--exclude). */
+export function ruleFromLists(exclude: Iterable<string> | undefined, include: Iterable<string> | undefined): ConditionRule {
+  return { include: anyOf(conditionSet(include)), exclude: anyOf(conditionSet(exclude)) };
+}
+
+/** Both rules apply: content is included when either includes it, excluded when either excludes it. */
+export function mergeRules(a: ConditionRule, b: ConditionRule): ConditionRule {
+  return { include: orJoin(a.include, b.include), exclude: orJoin(a.exclude, b.exclude) };
+}
+
+export function isEmptyRule(rule: ConditionRule): boolean {
+  return !rule.include && !rule.exclude;
 }
 
 /**
- * The ConditionTagExpression of a target, e.g.
- * `include["Target Presentation.PDF"], exclude["Target Presentation.Online Help"]`.
- * Basic expressions are read completely. For an advanced expression (operators, parentheses)
- * the tags mentioned in include[] / exclude[] are returned and `advanced` is set.
+ * Flare's rules (see top of file) for any expression: content without tags is kept; content
+ * matching the include expression is kept; otherwise content matching the exclude expression is
+ * dropped; with an include expression and no exclude expression, everything else is dropped too.
+ * For tag lists this is the same as `isContentExcluded`.
+ */
+export function isContentExcludedByRule(tags: string[], rule: ConditionRule): boolean {
+  if (!tags.length || isEmptyRule(rule)) return false;
+  const set = new Set(tags);
+  if (rule.include && evalExpr(rule.include, set)) return false;
+  if (rule.exclude && evalExpr(rule.exclude, set)) return true;
+  return !!rule.include && !rule.exclude;
+}
+
+export interface ConditionExpression {
+  /** Every tag named in include[...] / exclude[...]. */
+  include: string[];
+  exclude: string[];
+  /** Uses `and`, `not` or parentheses (Flare's Advanced mode); evaluated by `rule`. */
+  advanced: boolean;
+  rule: ConditionRule;
+  /** Parts that could not be read (they are ignored). */
+  errors: string[];
+}
+
+type Token = { t: 'tag'; v: string } | { t: 'op'; v: 'and' | 'or' | 'not' } | { t: '(' } | { t: ')' };
+
+function tokenize(src: string, errors: string[]): Token[] {
+  const out: Token[] = [];
+  const rx = /\s*(?:"([^"]*)"|'([^']*)'|(\()|(\))|(,)|([^\s(),"']+))/gy;
+  let m: RegExpExecArray | null;
+  while (rx.lastIndex < src.length && (m = rx.exec(src))) {
+    if (m[1] !== undefined || m[2] !== undefined) out.push({ t: 'tag', v: normalizeCondition(m[1] ?? m[2] ?? '') });
+    else if (m[3]) out.push({ t: '(' });
+    else if (m[4]) out.push({ t: ')' });
+    else if (m[5]) out.push({ t: 'op', v: 'or' }); // "A", "B" reads as a list
+    else if (m[6]) {
+      const w = m[6].toLowerCase();
+      if (w === 'and' || w === 'or' || w === 'not') out.push({ t: 'op', v: w });
+      else out.push({ t: 'tag', v: normalizeCondition(m[6]) });
+    }
+  }
+  if (src.slice(rx.lastIndex).trim()) errors.push(`unreadable: ${src.slice(rx.lastIndex).trim()}`);
+  return out;
+}
+
+/** Recursive descent: or < and < not < (…) / tag. */
+function parseTokens(tokens: Token[], errors: string[]): CondExpr | undefined {
+  let i = 0;
+  const orExpr = (): CondExpr | undefined => {
+    const items: CondExpr[] = [];
+    const first = andExpr();
+    if (first) items.push(first);
+    while (tokens[i]?.t === 'op' && (tokens[i] as any).v === 'or') {
+      i++;
+      const next = andExpr();
+      if (next) items.push(next);
+    }
+    return items.length > 1 ? { kind: 'or', items } : items[0];
+  };
+  const andExpr = (): CondExpr | undefined => {
+    const items: CondExpr[] = [];
+    const first = notExpr();
+    if (first) items.push(first);
+    while (tokens[i]?.t === 'op' && (tokens[i] as any).v === 'and') {
+      i++;
+      const next = notExpr();
+      if (next) items.push(next);
+    }
+    return items.length > 1 ? { kind: 'and', items } : items[0];
+  };
+  const notExpr = (): CondExpr | undefined => {
+    const tok = tokens[i];
+    if (tok?.t === 'op' && tok.v === 'not') {
+      i++;
+      const inner = notExpr();
+      return inner ? { kind: 'not', expr: inner } : undefined;
+    }
+    if (tok?.t === '(') {
+      i++;
+      const inner = orExpr();
+      if (tokens[i]?.t === ')') i++;
+      else errors.push('missing ")"');
+      return inner;
+    }
+    if (tok?.t === 'tag') {
+      i++;
+      return tok.v ? { kind: 'tag', tag: tok.v } : undefined;
+    }
+    if (tok) {
+      errors.push(`unexpected ${tok.t === 'op' ? tok.v : tok.t}`);
+      i++;
+    }
+    return undefined;
+  };
+  const e = orExpr();
+  if (i < tokens.length) errors.push('unexpected text after the expression');
+  return e;
+}
+
+function tagsOf(e: CondExpr | undefined, out: string[] = []): string[] {
+  if (!e) return out;
+  if (e.kind === 'tag') out.push(e.tag);
+  else if (e.kind === 'not') tagsOf(e.expr, out);
+  else e.items.forEach((x) => tagsOf(x, out));
+  return out;
+}
+
+function isPlainList(e: CondExpr | undefined): boolean {
+  return !e || e.kind === 'tag' || (e.kind === 'or' && e.items.every((x) => x.kind === 'tag'));
+}
+
+/**
+ * The ConditionTagExpression of a target. Basic mode writes `include["A" or "B"], exclude["C"]`;
+ * Advanced mode may use `and`, `not` and parentheses inside the brackets
+ * (`include[Primary.Website and not (Primary.AllPrint and Primary.PDFB)]`). Tags may be quoted or
+ * bare. Several include[] (or exclude[]) parts are joined with `or`.
  */
 export function parseConditionExpression(expression: string | undefined): ConditionExpression {
-  const out: ConditionExpression = { include: [], exclude: [], advanced: false };
+  const out: ConditionExpression = { include: [], exclude: [], advanced: false, rule: {}, errors: [] };
   if (!expression || !expression.trim()) return out;
-  const rest = expression.replace(/(include|exclude)\s*\[([^\]]*)\]/gi, (_, kind: string, list: string) => {
-    const tags = [...list.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => normalizeCondition(m[1] ?? m[2] ?? ''));
-    (kind.toLowerCase() === 'include' ? out.include : out.exclude).push(...tags.filter(Boolean));
-    return ' ';
-  });
-  out.advanced = /[^\s,]/.test(rest);
+  const src = expression.replace(/&quot;/g, '"');
+  const parts: { kind: 'include' | 'exclude'; body: string }[] = [];
+  let rest = '';
+  let pos = 0;
+  const head = /(include|exclude)\s*\[/gi;
+  let m: RegExpExecArray | null;
+  while ((m = head.exec(src))) {
+    rest += src.slice(pos, m.index);
+    // the matching "]" (tags in quotes may contain "]")
+    let j = head.lastIndex;
+    let quote = '';
+    for (; j < src.length; j++) {
+      const c = src[j];
+      if (quote) {
+        if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === ']') break;
+    }
+    parts.push({ kind: m[1].toLowerCase() as 'include' | 'exclude', body: src.slice(head.lastIndex, j) });
+    pos = j + 1;
+    head.lastIndex = pos;
+  }
+  rest += src.slice(pos);
+  if (/[^\s,]/.test(rest)) out.errors.push(`text outside include[] / exclude[] is ignored: ${rest.replace(/[\s,]+/g, ' ').trim()}`);
+  for (const part of parts) {
+    const expr = parseTokens(tokenize(part.body, out.errors), out.errors);
+    if (!expr) continue;
+    out.rule[part.kind] = orJoin(out.rule[part.kind], expr);
+  }
+  out.include = [...new Set(tagsOf(out.rule.include))];
+  out.exclude = [...new Set(tagsOf(out.rule.exclude))];
+  out.advanced = !isPlainList(out.rule.include) || !isPlainList(out.rule.exclude);
   return out;
 }

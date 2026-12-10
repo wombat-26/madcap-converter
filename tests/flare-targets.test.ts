@@ -7,7 +7,9 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { BatchService } from '../src/core/services/batch-service';
 import { parseConditionExpression } from '../src/flare2adoc/conditions';
+import { conditionFilter } from '../src/flare2adoc/preprocess';
 import { convertProjectTargets, convertProjectTargetsToWriterside, loadProject, loadTargets, parseTarget } from '../src/flare2adoc/index';
+import { targetToc } from '../src/flare2adoc/targets';
 
 const topic = (title: string, tags: string | null, body: string) =>
   `<?xml version="1.0" encoding="utf-8"?>
@@ -63,7 +65,7 @@ beforeAll(() => {
     join(proj, 'Targets', 'PDF', 'Handbook.fltar'),
     target(
       `Type="PDF" MasterToc="/Project/TOCs/Print.fltoc" ConditionTagExpression="include[&quot;Output.Print&quot;], exclude[&quot;Output.Online&quot;]"`,
-      '<Variables><Variable Name="General.Product" EvaluatedDefinition="Acme Pro">Acme Pro</Variable></Variables>',
+      '<Variables><Variable Name="General/Product">Acme Pro</Variable><Variable Name="General/Built" Type="DateTime">yyyy</Variable></Variables>',
     ),
   );
   writeFileSync(
@@ -73,7 +75,7 @@ beforeAll(() => {
   writeFileSync(join(proj, 'Targets', 'PDF', 'Review.fltar'), target(`Type="PDF" MasterToc="/Project/TOCs/Empty.fltoc"`));
   writeFileSync(
     join(proj, 'Targets', 'PDF', 'Advanced.fltar'),
-    target(`Type="PDF" MasterToc="/Project/TOCs/Print.fltoc" ConditionTagExpression="(include[&quot;Output.Print&quot;] or include[&quot;Output.Online&quot;]) and not exclude[&quot;Status.Deprecated&quot;]"`),
+    target(`Type="PDF" MasterToc="/Project/TOCs/Print.fltoc" ConditionTagExpression="include[Output.Print and not Status.Deprecated]"`),
   );
   out = join(root, 'out');
 });
@@ -81,25 +83,90 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe('parseConditionExpression', () => {
-  it('reads basic include/exclude lists', () => {
-    expect(parseConditionExpression('include["A.One", "A.Two"], exclude["B.Three"]')).toEqual({
+  const pick = (e: string) => {
+    const r = parseConditionExpression(e);
+    return { include: r.include, exclude: r.exclude, advanced: r.advanced, errors: r.errors };
+  };
+  it('reads basic include/exclude lists (Basic mode joins tags with "or")', () => {
+    expect(pick('include["A.One" or "A.Two"], exclude["B.Three"]')).toEqual({
       include: ['A.One', 'A.Two'],
       exclude: ['B.Three'],
       advanced: false,
+      errors: [],
     });
   });
-  it('keeps spaces inside tags and normalises no-break spaces', () => {
-    expect(parseConditionExpression('exclude["Status.XX Deprecated"]').exclude).toEqual(['Status.XX Deprecated']);
+  it('reads bare tags, mixed with quoted ones, and parts without a comma between them', () => {
+    expect(pick('include[Default.OnlineOnly or Default.Test] exclude[General.Deprecated or "Status.XX Deprecated"]')).toEqual({
+      include: ['Default.OnlineOnly', 'Default.Test'],
+      exclude: ['General.Deprecated', 'Status.XX Deprecated'],
+      advanced: false,
+      errors: [],
+    });
+  });
+  it('keeps spaces inside quoted tags and normalises no-break spaces', () => {
+    expect(pick('exclude["Status.XX\u00a0Deprecated"]').exclude).toEqual(['Status.XX Deprecated']);
   });
   it('empty expression means no conditions', () => {
-    expect(parseConditionExpression(undefined)).toEqual({ include: [], exclude: [], advanced: false });
-    expect(parseConditionExpression('  ')).toEqual({ include: [], exclude: [], advanced: false });
+    expect(parseConditionExpression(undefined).rule).toEqual({});
+    expect(parseConditionExpression('  ').rule).toEqual({});
   });
-  it('flags operators and parentheses as advanced and still returns the tags', () => {
-    const e = parseConditionExpression('(include["A.X"] or include["A.Y"]) and not exclude["B.Z"]');
+  it('flags and/not/parentheses as advanced', () => {
+    const e = pick('include[Primary.Website and not (Primary.AllPrint and Primary.PDFB)]');
     expect(e.advanced).toBe(true);
-    expect(e.include).toEqual(['A.X', 'A.Y']);
-    expect(e.exclude).toEqual(['B.Z']);
+    expect(e.include).toEqual(['Primary.Website', 'Primary.AllPrint', 'Primary.PDFB']);
+    expect(e.errors).toEqual([]);
+  });
+  it('reports text it cannot read', () => {
+    expect(pick('include["A.X"], "B.Y"').errors.join()).toMatch(/outside include/);
+    expect(pick('include[("A.X" or "A.Y"]').errors.join()).toMatch(/missing "\)"/);
+  });
+});
+
+describe('expressions evaluated with Flare\'s rules', () => {
+  const dropped = (expr: string, tags: string) => conditionFilter({ conditionExpression: expr })(tags || undefined);
+  // MadCap help, "Creating Basic and Advanced Tag Expressions"
+  it('include[A or B]: either tag keeps the content, other tagged content is dropped (only includes)', () => {
+    const e = 'include[Primary.AllPrint or Primary.Website]';
+    expect(dropped(e, 'Primary.AllPrint')).toBe(false);
+    expect(dropped(e, 'Primary.Website')).toBe(false);
+    expect(dropped(e, 'Primary.PDFA')).toBe(true);
+    expect(dropped(e, '')).toBe(false);
+  });
+  it('include[A and B]: only content with both tags matches', () => {
+    const e = 'include[Primary.AllPrint and Primary.Website]';
+    expect(dropped(e, 'Primary.AllPrint, Primary.Website')).toBe(false);
+    expect(dropped(e, 'Primary.AllPrint, Primary.Website, Primary.PDFA')).toBe(false);
+    expect(dropped(e, 'Primary.AllPrint')).toBe(true);
+  });
+  it('include[A and B and not C]: drops content that also has C', () => {
+    const e = 'include[Primary.AllPrint and Primary.Website and not Primary.PDFA]';
+    expect(dropped(e, 'Primary.AllPrint, Primary.Website')).toBe(false);
+    expect(dropped(e, 'Primary.AllPrint, Primary.Website, Primary.PDFA')).toBe(true);
+  });
+  it('include[A and not (B and C)]: A content stays unless it has both B and C', () => {
+    const e = 'include[Primary.Website and not (Primary.AllPrint and Primary.PDFB)]';
+    expect(dropped(e, 'Primary.Website')).toBe(false);
+    expect(dropped(e, 'Primary.Website, Primary.PDFB')).toBe(false);
+    expect(dropped(e, 'Primary.Website, Primary.AllPrint, Primary.PDFB')).toBe(true);
+  });
+  it('include and exclude: an included match wins, otherwise an excluded one drops, unlisted tags stay', () => {
+    const e = 'include["T.PDF"], exclude["T.Online" or "S.Old"]';
+    expect(dropped(e, 'T.PDF, T.Online')).toBe(false);
+    expect(dropped(e, 'T.Online')).toBe(true);
+    expect(dropped(e, 'S.Done, S.Old')).toBe(true);
+    expect(dropped(e, 'S.Done')).toBe(false);
+  });
+  it('is the same as the tag-list rules for Basic expressions', () => {
+    const viaLists = conditionFilter({ includeConditions: ['T.PDF'], excludeConditions: ['T.Online', 'S.Old'] });
+    const viaExpr = conditionFilter({ conditionExpression: 'include["T.PDF"], exclude["T.Online" or "S.Old"]' });
+    for (const tags of ['T.PDF', 'T.Online', 'T.PDF, T.Online', 'S.Old, S.Done', 'S.Done', 'X.Y', ''])
+      expect(viaExpr(tags || undefined)).toBe(viaLists(tags || undefined));
+  });
+  it('adds the dialog lists to the expression', () => {
+    const f = conditionFilter({ conditionExpression: 'exclude["S.Old"]', excludeConditions: ['T.Online'] });
+    expect(f('S.Old')).toBe(true);
+    expect(f('T.Online')).toBe(true);
+    expect(f('T.PDF')).toBe(false);
   });
 });
 
@@ -113,12 +180,34 @@ describe('loadTargets', () => {
     expect(h.include).toEqual(['Output.Print']);
     expect(h.exclude).toEqual(['Output.Online']);
     expect(h.variables.get('General.Product')).toBe('Acme Pro');
-    expect(targets.find((t) => t.name === 'Advanced')!.warnings.join()).toMatch(/advanced condition expression/);
+    expect(h.variables.get('General.Built')).toBe(String(new Date().getFullYear()));
+    expect(targets.find((t) => t.name === 'Advanced')!.advancedExpression).toBe(true);
   });
   it('warns about a master TOC that does not exist', () => {
     const t = parseTarget('/x/T.fltar', target('MasterToc="/Project/TOCs/Missing.fltoc"'), { root: project });
     expect(t.masterToc).toBeUndefined();
     expect(t.warnings.join()).toMatch(/master TOC .* not found/);
+  });
+});
+
+describe('targetToc', () => {
+  it("uses the target's TOC, else the project's primary TOC, else the first TOC (MadCap help, Primary TOC)", () => {
+    const p = loadProject(project);
+    const own = loadTargets(p).find((t) => t.name === 'Handbook')!;
+    expect(targetToc(own, p)).toEqual({ toc: own.masterToc });
+    const none = parseTarget(join(project, 'Project', 'Targets', 'X.fltar'), target('Type="PDF"'), p);
+    const first = targetToc(none, p);
+    expect(first.toc).toMatch(/Empty\.fltoc$/); // alphabetically first
+    expect(first.note).toMatch(/first TOC Empty\.fltoc/);
+    const withPrimary = join(root, 'Primary');
+    mkdirSync(join(withPrimary, 'Project', 'TOCs'), { recursive: true });
+    writeFileSync(join(withPrimary, 'Project', 'TOCs', 'A.fltoc'), toc());
+    writeFileSync(join(withPrimary, 'Project', 'TOCs', 'Main.fltoc'), toc());
+    writeFileSync(join(withPrimary, 'P.flprj'), '<CatapultProject MasterToc="/Project/TOCs/Main.fltoc" />');
+    const pp = loadProject(withPrimary);
+    const r = targetToc(parseTarget(join(withPrimary, 'T.fltar'), target('Type="PDF"'), pp), pp);
+    expect(r.toc).toMatch(/Main\.fltoc$/);
+    expect(r.note).toMatch(/primary TOC Main\.fltoc/);
   });
 });
 
@@ -170,8 +259,18 @@ describe('convertProjectTargets (AsciiDoc)', () => {
     expect(existsSync(join(out, 'review'))).toBe(false);
   });
 
-  it('warns about advanced expressions', () => {
-    expect(rep.warnings.join('\n')).toMatch(/Advanced.*advanced condition expression/);
+  it('evaluates advanced expressions (include[Print and not Deprecated])', () => {
+    const b = book('Advanced');
+    expect(b).toContain('See the printed appendix.');
+    expect(b).toContain('Only in print.');
+    expect(b).not.toContain('Old printed way.');
+    expect(b).not.toContain('Old way.');
+    expect(b).not.toContain('online help.');
+  });
+
+  it('reports parts of an expression it cannot read', () => {
+    const t = parseTarget('/x/T.fltar', target('ConditionTagExpression="include[&quot;A.X&quot;] or &quot;B.Y&quot;"'), { root: project });
+    expect(t.warnings.join()).toMatch(/outside include/);
   });
 
   it('limits the run to the requested targets, unknown names are reported', () => {
@@ -202,6 +301,48 @@ describe('convertProjectTargetsToWriterside', () => {
     expect(topics).toMatch(/print-only/i);
     expect(topics).not.toMatch(/online-only/i);
     expect(readdirSync(join(o, 'web-help', 'topics')).join(' ')).not.toMatch(/old-topic/i);
+  });
+});
+
+describe('tags that no tag set defines', () => {
+  // Seen in a Flare HTML5 build: with include["Status.4 Completed" and "Target Group.User"], topics tagged
+  // only with a tag missing from Status.flcts were in the output, topics tagged Status.XX Deprecated were not.
+  let proj: string;
+  beforeAll(() => {
+    proj = join(root, 'Sets');
+    const c = join(proj, 'Content');
+    const sets = join(proj, 'Project', 'ConditionTagSets');
+    for (const d of [c, sets, join(proj, 'Project', 'TOCs'), join(proj, 'Project', 'Targets')]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(proj, 'Sets.flprj'), '<CatapultProject />');
+    const set = (name: string, tags: string[]) =>
+      writeFileSync(
+        join(sets, `${name}.flcts`),
+        `<?xml version="1.0" encoding="utf-8"?>\n<CatapultConditionTagSet>${tags.map((t) => `<ConditionTag Name="${t}" BackgroundColor="#ff0000" />`).join('')}</CatapultConditionTagSet>`,
+      );
+    set('Status', ['Done', 'Old']);
+    set('Group', ['User', 'Admin']);
+    writeFileSync(join(c, 'UserDone.htm'), topic('User Done', 'Status.Done, Group.User', '<p>u</p>'));
+    writeFileSync(join(c, 'AdminDone.htm'), topic('Admin Done', 'Status.Done, Group.Admin', '<p>a</p>'));
+    writeFileSync(join(c, 'Legacy.htm'), topic('Legacy', 'Status.Legacy', '<p>l</p>'));
+    writeFileSync(join(c, 'Old.htm'), topic('Old', 'Status.Legacy, Status.Old', '<p>o</p>'));
+    writeFileSync(join(proj, 'Project', 'TOCs', 'Main.fltoc'), toc('UserDone', 'AdminDone', 'Legacy', 'Old'));
+    writeFileSync(
+      join(proj, 'Project', 'Targets', 'Web.fltar'),
+      target('Type="WebHelp2" MasterToc="/Project/TOCs/Main.fltoc" ConditionTagExpression="include[&quot;Status.Done&quot; and &quot;Group.User&quot;]"'),
+    );
+  });
+
+  it('are ignored: content with only undefined tags counts as untagged', () => {
+    const rep = convertProjectTargets(proj, join(root, 'out-sets'), { copyResources: false });
+    const topics = rep.targets[0].report!.topics.map((t) => t.title).sort();
+    expect(topics).toEqual(['Legacy', 'User Done']);
+  });
+
+  it('still count when the user names them', () => {
+    const rep = convertProjectTargets(proj, join(root, 'out-sets-2'), { copyResources: false, excludeConditions: ['Status.Legacy'] });
+    const titles = rep.targets[0].report!.topics.map((t) => t.title);
+    expect(titles).not.toContain('Legacy');
+    expect(titles).toContain('User Done');
   });
 });
 

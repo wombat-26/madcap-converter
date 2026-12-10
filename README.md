@@ -145,7 +145,9 @@ missing in the Flare source become comments.
   * tags excluded (with or without included tags): tags without a setting stay;
   * only included tags, none excluded: every other tag counts as excluded;
   * content with several tags is kept when one of them is included, otherwise left out when one of them is
-    excluded. Content without tags always stays.
+    excluded. Content without tags always stays;
+  * tags that no tag set (`Project/ConditionTagSets/*.flcts`) defines are ignored, as Flare does, unless you
+    name them yourself (dialog, `--include` / `--exclude`).
 * **Cross-references**: `MadCap:xref` text is regenerated from the target, as Flare does; duplicate anchors are
   made unique; links to missing anchors are reported.
 * **Malformed Flare lists**: `<ol>`/`<p>` directly inside `<ol>` belong to the preceding step, as Flare
@@ -163,10 +165,18 @@ A Flare target decides what a build contains. With `--targets` (CLI) or *One out
 shown when the dropped project has `.fltar` files) every target is converted into its own folder
 (`<out>/<target-name>/`):
 
-* the **condition expression** (`include[...]`, `exclude[...]`) applies with Flare's rules, see *Conditions*;
-  conditions you set in the dialog or with `--include` / `--exclude` are added,
-* the **master TOC** is the only book (AsciiDoc) or instance (Writerside) of that folder,
-* **variable overrides** of the target replace the project values in `_variables.adoc` / `v.list`.
+* the **condition expression** applies with Flare's rules, see *Conditions*: Basic mode
+  (`include["A" or "B"], exclude["C"]`) and Advanced mode with `and`, `or`, `not` and parentheses
+  (`include[Set.A and not (Set.B and Set.C)]`), tags quoted or bare; conditions you set in the dialog or with
+  `--include` / `--exclude` are added,
+* the **TOC** of the target is the only book (AsciiDoc) or instance (Writerside) of that folder; a target
+  without one uses the project's primary TOC, else the first TOC, as Flare does,
+* **variable overrides** of the target (`Name="General/CompanyName"`, also DateTime) replace the project
+  values in `_variables.adoc` / `v.list`.
+
+Checked against the four Flare HTML5 builds in our test projects that are newer than their target and topics
+(two of them with `and` expressions): the same topics, except one topic created after the build. Builds older
+than their target or topics cannot be compared.
 
 ```text
 out/
@@ -183,11 +193,10 @@ What the converter cannot do (yet), so you know where manual work remains.
   variable overrides. Skins, page layouts, stylesheets and output formats do not apply to AsciiDoc or
   Writerside. Without `--targets` (or the web switch) targets are ignored and one selection applies to the
   whole run. Every target is converted on its own, so topics that several targets share are written once per
-  target. Targets without a master TOC or with an empty one are skipped. The variable override syntax of
-  `.fltar` is read as `Variable` elements with `Name` and value; this is not verified against a Flare
-  project that uses overrides.
-* **Advanced condition expressions** (`and`, `or`, `not`, parentheses) are not evaluated: only the tags named in
-  `include[...]` / `exclude[...]` are applied, with a warning.
+  target. Targets whose TOC has no topics are skipped. Text outside `include[...]` / `exclude[...]` in an
+  expression is ignored with a warning.
+* **Condition dialog and tag sets:** the converter ignores tags that no tag set defines (as Flare does); the
+  dialog still lists them and does not mark them.
 * **Conditions are resolved, not kept:** content that stays is written without condition markup (no
   `ifdef` in AsciiDoc, no instance filters in Writerside).
 * **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related

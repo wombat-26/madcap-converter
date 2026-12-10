@@ -35,12 +35,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   target `include[PDF], exclude[Online Help]`; 97 % of the book's text lines found in Flare's PDF).
 
 ### Added
-- **Flare targets (`.fltar`)**: `src/flare2adoc/targets.ts` reads the condition expression (basic
-  `include[]`/`exclude[]`; for advanced expressions the tags are applied with a warning), the master TOC and
-  variable overrides. `convertProjectTargets` / `convertProjectTargetsToWriterside` write one folder per
-  target with its TOC as the only book or instance; targets with no or an empty master TOC are skipped.
-  CLI: `--targets`, `--target <Name>`, `--list-targets`. Web app: switch *One output per Flare target*
-  (shown when the project contains `.fltar` files); `BatchService` option `useTargets`.
+- **Flare targets (`.fltar`)**: `src/flare2adoc/targets.ts` reads the condition expression, the TOC and
+  variable overrides (`Name="Set/Name"`, DateTime values formatted). A target without a TOC uses the project's
+  primary TOC, else the first TOC (MadCap help, "Primary TOC").
+- **Condition expressions** (`conditions.ts`): Basic and Advanced mode, `and` / `or` / `not` / parentheses,
+  quoted or bare tags; evaluated with Flare's rules for include and exclude. Option `conditionExpression`
+  for project and topic conversion.
+- **Tags that no tag set defines are ignored** (`loadConditionTags`, `Project/ConditionTagSets/*.flcts`),
+  as Flare does; tags named by the user still count. Found by comparing with Flare HTML5 builds: with an
+  include-only expression, topics carrying only such a tag were in Flare's output.
+- `convertProjectTargets` / `convertProjectTargetsToWriterside` write one folder per target with its TOC as
+  the only book or instance; targets whose TOC has no topics are skipped. CLI: `--targets`,
+  `--target <Name>`, `--list-targets`. Web app: switch *One output per Flare target* (shown when the project
+  contains `.fltar` files); `BatchService` option `useTargets`.
 - Options `tocs` and `variableOverrides` for project conversion (AsciiDoc and Writerside).
 - **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
   build, `lib/word-in-browser.ts`); only the text goes to the server (upload bundle), so large Word files with

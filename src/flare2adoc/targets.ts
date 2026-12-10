@@ -6,8 +6,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { basename, extname, join } from 'path';
 import * as cheerio from 'cheerio';
-import { conditionSet, parseConditionExpression } from './conditions';
-import type { FlareProject } from './project';
+import { parseConditionExpression, type ConditionRule } from './conditions';
+import { formatFlareDate, projectPrimaryToc, type FlareProject } from './project';
 import { decodeText, nfc, safeDecodeUri, slug } from './util';
 
 export interface FlareTarget {
@@ -20,10 +20,13 @@ export interface FlareTarget {
   /** Absolute path of the master TOC (only when the file exists). */
   masterToc?: string;
   expression?: string;
+  /** Tags named in include[...] / exclude[...] (for display). */
   include: string[];
   exclude: string[];
-  /** The condition expression is advanced; only its include/exclude tag lists are applied. */
+  /** The expression uses `and`, `not` or parentheses (Flare's Advanced mode). */
   advancedExpression: boolean;
+  /** The parsed expression, as applied. */
+  rule: ConditionRule;
   /** "Set.Name" → value (variable overrides of the target). */
   variables: Map<string, string>;
   warnings: string[];
@@ -50,7 +53,16 @@ function walkFiles(dir: string, depth = 4): string[] {
   return out;
 }
 
-export function parseTarget(file: string, xml: string, project: Pick<FlareProject, 'root'>): FlareTarget {
+/**
+ * Variable overrides are stored as `<Variables><Variable Name="Set/Name">value</Variable></Variables>`
+ * (Flare 2024–2026); `Type="DateTime"` values are date patterns like in a .flvar.
+ */
+export function parseTarget(
+  file: string,
+  xml: string,
+  project: Pick<FlareProject, 'root'> & { language?: string },
+  now = new Date(),
+): FlareTarget {
   const $ = cheerio.load(xml, { xml: true });
   const root = $('CatapultTarget').first();
   const attr = (n: string) => {
@@ -61,9 +73,7 @@ export function parseTarget(file: string, xml: string, project: Pick<FlareProjec
   const cond = parseConditionExpression(expression);
   const warnings: string[] = [];
   const name = nfc(basename(file, extname(file)));
-  if (cond.advanced) {
-    warnings.push(`target "${name}": advanced condition expression (${expression}); only its include[]/exclude[] tags are applied`);
-  }
+  for (const e of cond.errors) warnings.push(`target "${name}": condition expression ${expression}: ${e}`);
 
   let masterToc: string | undefined;
   const tocAttr = attr('MasterToc');
@@ -74,12 +84,15 @@ export function parseTarget(file: string, xml: string, project: Pick<FlareProjec
     else warnings.push(`target "${name}": master TOC ${tocAttr} not found`);
   }
 
-  // variable overrides: <Variables><Variable Name="Set.Name">value</Variable></Variables>
+  // variable overrides: "General/CompanyName" in a target, "General.CompanyName" everywhere else
   const variables = new Map<string, string>();
-  root.find('Variables Variable, Variable').each((_, el) => {
+  const lang = attr('TargetLanguage') ?? project.language ?? 'en-us';
+  root.find('Variables > Variable').each((_, el) => {
     const n = $(el).attr('Name');
     if (!n) return;
-    variables.set(n, ($(el).attr('EvaluatedDefinition') ?? $(el).text()).replace(/ /g, ' '));
+    const key = n.includes('/') ? n.replace('/', '.') : n;
+    const value = ($(el).attr('EvaluatedDefinition') ?? $(el).text()).replace(/\u00a0/g, ' ');
+    variables.set(key, /^DateTime/i.test($(el).attr('Type') || '') ? formatFlareDate(value, now, lang) : value);
   });
 
   return {
@@ -92,13 +105,14 @@ export function parseTarget(file: string, xml: string, project: Pick<FlareProjec
     include: cond.include,
     exclude: cond.exclude,
     advancedExpression: cond.advanced,
+    rule: cond.rule,
     variables,
     warnings,
   };
 }
 
 /** All targets of a project (Project/Targets and subfolders), sorted by name. */
-export function loadTargets(project: Pick<FlareProject, 'root'>): FlareTarget[] {
+export function loadTargets(project: Pick<FlareProject, 'root'> & { language?: string }): FlareTarget[] {
   const dir = join(project.root, 'Project', 'Targets');
   if (!existsSync(dir)) return [];
   return walkFiles(dir)
@@ -127,16 +141,29 @@ export function targetFolders(targets: FlareTarget[]): Map<FlareTarget, string> 
   return out;
 }
 
-/** Conditions and TOC of a target on top of the user's options (tag lists are merged). */
-export function optionsForTarget<T extends { excludeConditions?: string[]; includeConditions?: string[] }>(
+/**
+ * The TOC a target is built from, as in Flare: the target's own TOC, else the project's primary
+ * TOC, else the first TOC of the project. `note` says when it was not the target's own.
+ */
+export function targetToc(target: FlareTarget, project: Pick<FlareProject, 'root' | 'tocs'>): { toc?: string; note?: string } {
+  if (target.masterToc) return { toc: target.masterToc };
+  const primary = projectPrimaryToc(project.root);
+  if (primary) return { toc: primary, note: `target "${target.name}" has no TOC: the project's primary TOC ${basename(primary)} is used` };
+  const first = project.tocs[0];
+  if (first) return { toc: first, note: `target "${target.name}" has no TOC and the project none set: the first TOC ${basename(first)} is used, as Flare does` };
+  return {};
+}
+
+/** Conditions, TOC and variables of a target on top of the user's options (the user's tag lists still apply). */
+export function optionsForTarget<T extends { excludeConditions?: string[]; includeConditions?: string[]; conditionExpression?: string }>(
   target: FlareTarget,
   options: T,
+  toc = target.masterToc,
 ): T & { tocs?: string[]; variableOverrides: Map<string, string> } {
   return {
     ...options,
-    excludeConditions: [...conditionSet([...(options.excludeConditions ?? []), ...target.exclude])],
-    includeConditions: [...conditionSet([...(options.includeConditions ?? []), ...target.include])],
-    tocs: target.masterToc ? [target.masterToc] : undefined,
+    conditionExpression: [options.conditionExpression, target.expression].filter((e) => e?.trim()).join(', ') || undefined,
+    tocs: toc ? [toc] : undefined,
     variableOverrides: target.variables,
   };
 }
