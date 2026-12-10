@@ -6,7 +6,7 @@
  *
  * Options
  *   --exclude <Set.Tag>    exclude a condition tag (repeatable)
- *   --include <Set.Tag>    include only these condition tags (repeatable); untagged content stays
+ *   --include <Set.Tag>    include a condition tag (repeatable); rules as in a Flare target (conditions.ts)
  *   --inline-variables     write variable values instead of {attributes}
  *   --no-books             do not create book-*.adoc master documents per TOC
  *   --no-resources         do not copy images/videos

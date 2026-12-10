@@ -35,7 +35,7 @@ export {
 export interface Flare2AdocOptions {
   /** Condition tags to exclude, e.g. ["Status.XX Deprecated"]. */
   excludeConditions?: string[];
-  /** "Include only": every other condition tag counts as excluded (an included tag wins). */
+  /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
   /** Write variable values into the text instead of {attribute} references. */
   inlineVariables?: boolean;

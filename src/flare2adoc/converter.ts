@@ -69,7 +69,7 @@ export interface ConvertEnv {
   /** Glossary entries for MadCap:glossaryProxy. */
   glossary?: GlossaryEntry[];
   excludeConditions?: string[];
-  /** "Include only" condition tags (see isExcludedBy). */
+  /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
   fallbackTitle?: string;
   /**

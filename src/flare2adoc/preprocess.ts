@@ -13,15 +13,13 @@ import { basename, dirname, extname, resolve } from 'path';
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { conditionList, conditionSet, isContentExcluded } from './conditions';
 import { decodeText, fsPath, isEl, isExternalUrl, isText, nfc, rawText, safeDecodeUri } from './util';
 
 export interface LoadOptions {
-  /** Condition tags ("Set.Tag") to exclude. Content is dropped when ALL of its conditions are excluded. */
+  /** Condition tags ("Set.Tag") to exclude, by Flare's rules (conditions.ts). */
   excludeConditions?: string[];
-  /**
-   * Condition tags to include ("include only"). When given, every other tag counts as excluded;
-   * an included tag wins over the same tag in excludeConditions. Content without conditions stays.
-   */
+  /** Condition tags to include: they override exclusions; without exclusions every other tag is excluded. */
   includeConditions?: string[];
   warn?: (msg: string) => void;
 }
@@ -77,39 +75,16 @@ export function parseHtml(html: string): CheerioAPI {
   } as any);
 }
 
-export function conditionList(value: string | undefined): string[] {
-  if (!value) return [];
-  return value
-    .replace(/\u00a0|&#160;/g, ' ')
-    .split(',')
-    .map((s) => s.trim().replace(/\s+/g, ' '))
-    .filter(Boolean);
-}
-
-/** Normalised condition tag: no-break spaces and runs of spaces become one space. */
-export function normalizeCondition(tag: string): string {
-  return tag.replace(/\u00a0|&#160;/g, ' ').trim().replace(/\s+/g, ' ');
-}
-
-export function conditionSet(tags: string[] | undefined): Set<string> {
-  return new Set((tags ?? []).map(normalizeCondition).filter(Boolean));
-}
+export { conditionList, conditionSet, normalizeCondition } from './conditions';
 
 /**
- * Whether content with the given madcap:conditions value is dropped.
- *
- * A tag is "off" when it is excluded, or when an include list is given and the tag is not in it;
- * an included tag is always "on". Content is dropped only when ALL of its tags are off, so
- * `Print, Internal` with only `Internal` off stays (as in Flare, a single kept tag keeps the content).
- * Content without conditions always stays.
+ * Whether content with the given madcap:conditions value is dropped, by Flare's rules
+ * (see conditions.ts): an explicitly included tag keeps the content, otherwise one excluded tag
+ * drops it; with only included tags and no exclusions, every other tag counts as excluded.
  */
-export function isExcludedBy(value: string | undefined, exclude: Set<string>, include?: Set<string>): boolean {
-  const including = !!include && include.size > 0;
-  if (!exclude.size && !including) return false;
-  const conds = conditionList(value);
-  if (!conds.length) return false;
-  const off = (c: string) => (include?.has(c) ? false : including || exclude.has(c));
-  return conds.every(off);
+export function isExcludedBy(value: string | undefined, exclude: Set<string>, include: Set<string> = new Set()): boolean {
+  if (!exclude.size && !include.size) return false;
+  return isContentExcluded(conditionList(value), exclude, include);
 }
 
 /** Condition test for a run: true when content with this madcap:conditions value is dropped. */

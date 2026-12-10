@@ -152,8 +152,11 @@ describe('ConditionSelectionModal', () => {
     })
   })
 
-  describe('Condition Selection', () => {
-    it('should select conditions in exclude mode by default', async () => {
+  const radio = (action: 'Include' | 'Exclude' | 'No setting', tag: string) =>
+    screen.getByRole('radio', { name: `${action}: ${tag}` })
+
+  describe('Include / Exclude per tag (like Flare)', () => {
+    it('starts with the recommended exclusions', () => {
       render(
         <ConditionSelectionModal
           isOpen={true}
@@ -162,18 +165,31 @@ describe('ConditionSelectionModal', () => {
           analysisResult={mockAnalysisResult}
         />
       )
-      
-      const deprecatedCheckbox = screen.getByRole('checkbox', { name: /Deprecated/i })
-      await userEvent.click(deprecatedCheckbox)
+      expect(radio('Exclude', 'Deprecated')).toHaveAttribute('aria-checked', 'true')
+      expect(radio('No setting', 'Beta')).toHaveAttribute('aria-checked', 'true')
+    })
 
-      // Verify checkbox interaction works - re-query to get updated state
-      await waitFor(() => {
-        const updated = screen.getByRole('checkbox', { name: /Deprecated/i })
-        expect(updated).toHaveAttribute('data-state', expect.stringMatching(/checked|unchecked/))
+    it('sends both lists to the converter', async () => {
+      render(
+        <ConditionSelectionModal
+          isOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          analysisResult={mockAnalysisResult}
+        />
+      )
+      await userEvent.click(radio('Include', 'Beta'))
+      await userEvent.click(radio('No setting', 'Draft'))
+      await userEvent.click(screen.getByRole('button', { name: 'Continue with Selection' }))
+      expect(mockOnConfirm).toHaveBeenCalledWith({
+        excludeConditions: expect.arrayContaining(['Deprecated', 'Internal']),
+        includeConditions: ['Beta']
       })
+      const sent = mockOnConfirm.mock.calls[0][0]
+      expect(sent.excludeConditions).not.toContain('Draft')
     })
 
-    it('should switch between exclude and include modes', async () => {
+    it('a tag is either included or excluded', async () => {
       render(
         <ConditionSelectionModal
           isOpen={true}
@@ -182,14 +198,12 @@ describe('ConditionSelectionModal', () => {
           analysisResult={mockAnalysisResult}
         />
       )
-      
-      const includeModeButton = screen.getByRole('button', { name: /Include Only/i })
-      await userEvent.click(includeModeButton)
-      
-      expect(includeModeButton).toHaveClass('bg-primary') // Active state
+      await userEvent.click(radio('Include', 'Deprecated'))
+      expect(radio('Include', 'Deprecated')).toHaveAttribute('aria-checked', 'true')
+      expect(radio('Exclude', 'Deprecated')).toHaveAttribute('aria-checked', 'false')
     })
 
-    it('should handle category select all/none', async () => {
+    it('explains which Flare rule applies', async () => {
       render(
         <ConditionSelectionModal
           isOpen={true}
@@ -198,19 +212,49 @@ describe('ConditionSelectionModal', () => {
           analysisResult={mockAnalysisResult}
         />
       )
-      
-      // Find the "All" button for the status category
-      const allButtons = screen.getAllByRole('button', { name: /All/i })
-      const statusAllButton = allButtons[0] // Assuming status category is first
-      
-      await userEvent.click(statusAllButton)
-      
-      // Check that all status conditions are selected
-      const deprecatedCheckbox = screen.getByRole('checkbox', { name: /Deprecated/i })
-      const betaCheckbox = screen.getByRole('checkbox', { name: /Beta/i })
-      
-      expect(deprecatedCheckbox).toBeChecked()
-      expect(betaCheckbox).toBeChecked()
+      expect(screen.getByText(/unless it also has an included tag/)).toBeInTheDocument()
+      // only included tags: every other tag counts as excluded
+      for (const tag of mockAnalysisResult.recommendedExclusions) await userEvent.click(radio('No setting', tag))
+      await userEvent.click(radio('Include', 'Beta'))
+      expect(screen.getByText(/content with any other tag is left out/)).toBeInTheDocument()
+      // no settings at all
+      await userEvent.click(radio('No setting', 'Beta'))
+      expect(screen.getByText(/No filtering/)).toBeInTheDocument()
+    })
+
+    it('excludes and clears a whole category', async () => {
+      render(
+        <ConditionSelectionModal
+          isOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          analysisResult={mockAnalysisResult}
+        />
+      )
+      const [excludeAll] = screen.getAllByRole('button', { name: /Exclude all/i })
+      await userEvent.click(excludeAll)
+      expect(radio('Exclude', 'Beta')).toHaveAttribute('aria-checked', 'true')
+      const [clear] = screen.getAllByRole('button', { name: /^Clear$/i })
+      await userEvent.click(clear)
+      expect(radio('No setting', 'Beta')).toHaveAttribute('aria-checked', 'true')
+      expect(radio('No setting', 'Deprecated')).toHaveAttribute('aria-checked', 'true')
+    })
+
+    it('resets to the recommended exclusions', async () => {
+      render(
+        <ConditionSelectionModal
+          isOpen={true}
+          onClose={mockOnClose}
+          onConfirm={mockOnConfirm}
+          analysisResult={mockAnalysisResult}
+        />
+      )
+      await userEvent.click(radio('Include', 'Beta'))
+      await userEvent.click(screen.getByRole('button', { name: 'Reset to Recommended' }))
+      expect(radio('No setting', 'Beta')).toHaveAttribute('aria-checked', 'true')
+      for (const tag of ['Deprecated', 'Draft', 'Internal']) {
+        expect(radio('Exclude', tag)).toHaveAttribute('aria-checked', 'true')
+      }
     })
   })
 
@@ -301,7 +345,7 @@ describe('ConditionSelectionModal', () => {
       )
       
       // Select some conditions
-      const deprecatedCheckbox = screen.getByRole('checkbox', { name: /Deprecated/i })
+      const deprecatedCheckbox = screen.getByRole('radio', { name: 'Include: Deprecated' })
       await userEvent.click(deprecatedCheckbox)
       
       // Open save preset dialog
@@ -328,8 +372,8 @@ describe('ConditionSelectionModal', () => {
     })
   })
 
-  describe('Bulk Pattern Selection', () => {
-    it('should select conditions matching pattern', async () => {
+  describe('Bulk Pattern', () => {
+    it('includes or excludes matching tags', async () => {
       render(
         <ConditionSelectionModal
           isOpen={true}
@@ -338,19 +382,14 @@ describe('ConditionSelectionModal', () => {
           analysisResult={mockAnalysisResult}
         />
       )
-      
       const patternInput = screen.getByPlaceholderText(/e\.g\., \^\(deprecated\|draft\)/i)
-      await userEvent.type(patternInput, 'draft|beta')
-      
-      const applyButton = screen.getByRole('button', { name: 'Apply' })
-      await userEvent.click(applyButton)
-      
-      // Check that matching conditions are selected
-      const draftCheckbox = screen.getByRole('checkbox', { name: /Draft/i })
-      const betaCheckbox = screen.getByRole('checkbox', { name: /Beta/i })
-      
-      expect(draftCheckbox).toBeChecked()
-      expect(betaCheckbox).toBeChecked()
+      await userEvent.type(patternInput, 'beta|red')
+      await userEvent.click(screen.getByRole('button', { name: 'Include matching' }))
+      expect(radio('Include', 'Beta')).toHaveAttribute('aria-checked', 'true')
+      expect(radio('Include', 'Red')).toHaveAttribute('aria-checked', 'true')
+      await userEvent.type(patternInput, '*only')
+      await userEvent.click(screen.getByRole('button', { name: 'Exclude matching' }))
+      expect(radio('Exclude', 'Print-Only')).toHaveAttribute('aria-checked', 'true')
     })
   })
 
@@ -369,11 +408,11 @@ describe('ConditionSelectionModal', () => {
       await userEvent.click(helpButton)
       
       // Check that help content is visible
-      expect(screen.getByText('Select All:')).toBeInTheDocument()
+      expect(screen.getByText('Exclude all:')).toBeInTheDocument()
       expect(screen.getByText('Ctrl+A')).toBeInTheDocument()
     })
 
-    it('should handle Ctrl+A to select all', async () => {
+    it('should handle Ctrl+A to exclude all', async () => {
       render(
         <ConditionSelectionModal
           isOpen={true}
@@ -386,11 +425,9 @@ describe('ConditionSelectionModal', () => {
       // Press Ctrl+A
       fireEvent.keyDown(document, { key: 'a', ctrlKey: true })
       
-      // All checkboxes should be checked
-      const checkboxes = screen.getAllByRole('checkbox')
-      checkboxes.forEach(checkbox => {
-        expect(checkbox).toBeChecked()
-      })
+      for (const tag of mockAnalysisResult.conditions) {
+        expect(radio('Exclude', tag)).toHaveAttribute('aria-checked', 'true')
+      }
     })
 
     it('should handle Escape to close modal', () => {
@@ -426,7 +463,7 @@ describe('ConditionSelectionModal', () => {
   })
 
   describe('Impact Preview', () => {
-    it('should display impact statistics', async () => {
+    it('counts files with an excluded tag', () => {
       render(
         <ConditionSelectionModal
           isOpen={true}
@@ -435,118 +472,9 @@ describe('ConditionSelectionModal', () => {
           analysisResult={mockAnalysisResult}
         />
       )
-      
-      // Select some conditions
-      const deprecatedCheckbox = screen.getByRole('checkbox', { name: /Deprecated/i })
-      await userEvent.click(deprecatedCheckbox)
-      
-      // Check impact preview - multiple elements may contain 'files'
-      expect(screen.getByText(/Impact:/)).toBeInTheDocument()
-      expect(screen.getAllByText(/files/).length).toBeGreaterThan(0)
-    })
-  })
-
-  describe('Confirmation and Reset', () => {
-    it('should call onConfirm with selected conditions', async () => {
-      render(
-        <ConditionSelectionModal
-          isOpen={true}
-          onClose={mockOnClose}
-          onConfirm={mockOnConfirm}
-          analysisResult={mockAnalysisResult}
-        />
-      )
-      
-      // Select some conditions
-      const deprecatedCheckbox = screen.getByRole('checkbox', { name: /Deprecated/i })
-      const draftCheckbox = screen.getByRole('checkbox', { name: /Draft/i })
-      await userEvent.click(deprecatedCheckbox)
-      await userEvent.click(draftCheckbox)
-      
-      // Confirm selection
-      const confirmButton = screen.getByRole('button', { name: 'Continue with Selection' })
-      await userEvent.click(confirmButton)
-      
-      // Verify onConfirm was called with some conditions
-      expect(mockOnConfirm).toHaveBeenCalledWith(
-        expect.objectContaining({
-          excludeConditions: expect.any(Array),
-          includeConditions: expect.any(Array)
-        })
-      )
-    })
-
-    it('should reset to recommended exclusions', async () => {
-      render(
-        <ConditionSelectionModal
-          isOpen={true}
-          onClose={mockOnClose}
-          onConfirm={mockOnConfirm}
-          analysisResult={mockAnalysisResult}
-        />
-      )
-      
-      // Select different conditions
-      const betaCheckbox = screen.getByRole('checkbox', { name: /Beta/i })
-      await userEvent.click(betaCheckbox)
-      
-      // Reset
-      const resetButton = screen.getByRole('button', { name: 'Reset to Recommended' })
-      await userEvent.click(resetButton)
-      
-      // Check that recommended conditions are selected
-      const deprecatedCheckbox = screen.getByRole('checkbox', { name: /Deprecated/i })
-      const draftCheckbox = screen.getByRole('checkbox', { name: /Draft/i })
-      const internalCheckbox = screen.getByRole('checkbox', { name: /Internal/i })
-      
-      expect(deprecatedCheckbox).toBeChecked()
-      expect(draftCheckbox).toBeChecked()
-      expect(internalCheckbox).toBeChecked()
-      expect(betaCheckbox).not.toBeChecked()
-    })
-  })
-
-  describe('Include only', () => {
-    it('sends only the included tags, and no exclusions', async () => {
-      render(
-        <ConditionSelectionModal
-          isOpen={true}
-          onClose={mockOnClose}
-          onConfirm={mockOnConfirm}
-          analysisResult={mockAnalysisResult}
-        />
-      )
-      await userEvent.click(screen.getByRole('button', { name: /Include Only/i }))
-      await userEvent.click(screen.getByRole('checkbox', { name: /Beta/i }))
-      await userEvent.click(screen.getByRole('button', { name: 'Continue with Selection' }))
-      expect(mockOnConfirm).toHaveBeenCalledWith({ excludeConditions: [], includeConditions: [expect.stringMatching(/Beta/)] })
-    })
-
-    it('cannot be confirmed without an included tag', async () => {
-      render(
-        <ConditionSelectionModal
-          isOpen={true}
-          onClose={mockOnClose}
-          onConfirm={mockOnConfirm}
-          analysisResult={mockAnalysisResult}
-        />
-      )
-      await userEvent.click(screen.getByRole('button', { name: /Include Only/i }))
-      expect(screen.getByRole('button', { name: 'Continue with Selection' })).toBeDisabled()
-      expect(screen.getByText('Select at least one condition to include.')).toBeInTheDocument()
-    })
-
-    it('exclude mode sends no include list', async () => {
-      render(
-        <ConditionSelectionModal
-          isOpen={true}
-          onClose={mockOnClose}
-          onConfirm={mockOnConfirm}
-          analysisResult={mockAnalysisResult}
-        />
-      )
-      await userEvent.click(screen.getByRole('button', { name: 'Continue with Selection' }))
-      expect(mockOnConfirm).toHaveBeenCalledWith(expect.objectContaining({ includeConditions: [] }))
+      // Deprecated, Draft, Internal excluded: file1, file2, file3
+      expect(screen.getByText(/3\/10 files/)).toBeInTheDocument()
+      expect(screen.getByText(/3 excluded/)).toBeInTheDocument()
     })
   })
 })

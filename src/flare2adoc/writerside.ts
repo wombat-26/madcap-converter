@@ -55,7 +55,7 @@ export interface WritersideEnv {
   imageClassSizes?: Map<string, ImageSize>;
   glossary?: GlossaryEntry[];
   excludeConditions?: string[];
-  /** "Include only" condition tags (see isExcludedBy). */
+  /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
   /** Dropdowns become collapsible chapters (default true). */
   collapsible?: boolean;
