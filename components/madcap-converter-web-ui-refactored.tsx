@@ -610,7 +610,7 @@ export default function MadCapConverterWebUI() {
             </div>
           </div>
           <p className="text-muted-foreground text-lg">
-            Convert MadCap Flare files to multiple formats with advanced processing
+            Turn MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules – with variables, snippets, glossaries, conditions and TOCs kept intact
           </p>
         </header>
 
