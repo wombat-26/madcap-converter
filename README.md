@@ -52,7 +52,9 @@ npm run build && npm start   # production build
 1. Choose the output format: **AsciiDoc** or **Writerside Markdown**.
 2. **Batch Conversion**: drop or select the whole Flare project folder (the one with `Content` and `Project`).
    Output folders, backups and analyzer data are skipped.
-3. If the project uses conditions, a dialog lists them; choose the ones to exclude.
+3. If the project uses conditions, a dialog lists them. Either exclude tags, or switch to *Include only* and
+   pick the tags to keep (content with other tags is left out; untagged content always stays). Presets select
+   the project's matching tags, for example *Draft* selects `Status.Draft`.
 4. The result downloads as a ZIP named after the project or document.
 
 Other inputs: a single topic or Word document (**Single File**), or pasted HTML (**Text Input**).
@@ -84,6 +86,7 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 | Option | Effect |
 |--------|--------|
 | `--exclude <Set.Tag>` | Exclude a condition tag (repeatable). Content is dropped when all of its conditions are excluded. |
+| `--include <Set.Tag>` | Include only these condition tags (repeatable); every other tag counts as excluded, an included tag wins over `--exclude`. Untagged content stays. |
 | `--inline-variables` | Write variable values instead of references. |
 | `--rename` | Name output files after the topic title, links included. |
 | `--collapsible` | AsciiDoc: keep dropdowns collapsible. Default: the dropdown title becomes a heading. |
@@ -129,7 +132,8 @@ missing in the Flare source become comments.
 
 * **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively.
 * **Variables** from `Project/VariableSets/*.flvar`; DateTime variables are filled with the build date.
-* **Conditions**, also on whole topics, snippets and glossary entries.
+* **Conditions** (exclude or include only), also on whole topics, snippets, glossary entries and TOC entries;
+  content stays as long as one of its tags is kept, as in Flare.
 * **Cross-references**: `MadCap:xref` text is regenerated from the target, as Flare does; duplicate anchors are
   made unique; links to missing anchors are reported.
 * **Malformed Flare lists**: `<ol>`/`<p>` directly inside `<ol>` belong to the preceding step, as Flare
@@ -146,8 +150,11 @@ missing in the Flare source become comments.
 What the converter cannot do (yet), so you know where manual work remains.
 
 ### Flare projects
-* **Targets (`.fltar`) are not read.** Conditions to exclude are chosen in the condition dialog (or with
-  `--exclude`), not taken from a Flare target; target-specific variable overrides are ignored.
+* **Targets (`.fltar`) are not read.** Conditions are chosen in the condition dialog (or with `--exclude` /
+  `--include`), not taken from a Flare target; target-specific variable overrides are ignored. One selection
+  applies to the whole run, so a topic that differs per book needs one run per variant.
+* **Conditions are resolved, not kept:** content that stays is written without condition markup (no
+  `ifdef` in AsciiDoc, no instance filters in Writerside).
 * **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related
   topics, relationship tables (`.flrtb`), mini-TOC, breadcrumbs, search bar, menu, topic toolbar, QR codes,
   micro content and other skin/output proxies are removed without replacement.

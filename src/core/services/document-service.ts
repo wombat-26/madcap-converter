@@ -49,13 +49,13 @@ export class DocumentService {
     const { convertTopicFile, convertTopicHtml, convertTopicFileToWriterside, convertTopicHtmlToWriterside } = await import('../../flare2adoc/index');
     const fromFile = !!options.inputPath && /\.html?$/i.test(options.inputPath) && existsSync(options.inputPath);
     if (options.format === 'writerside-markdown') {
-      const wsOpts = { excludeConditions: options.excludeConditions, collapsible: (options as Options).markdownOptions?.collapsible !== false };
+      const wsOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, collapsible: (options as Options).markdownOptions?.collapsible !== false };
       const res = fromFile ? convertTopicFileToWriterside(options.inputPath!, wsOpts) : convertTopicHtmlToWriterside(content, wsOpts);
       return writersideResult(res);
     }
     const res = fromFile
-      ? convertTopicFile(options.inputPath!, { excludeConditions: options.excludeConditions })
-      : convertTopicHtml(content, { excludeConditions: options.excludeConditions });
+      ? convertTopicFile(options.inputPath!, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions })
+      : convertTopicHtml(content, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions });
     return adocResult(res);
   }
 
@@ -76,6 +76,7 @@ export class DocumentService {
     const { convertTopicFile, renderGlossaryDocument, loadProject } = await import('../../flare2adoc/index');
     const res = convertTopicFile(inputPath, {
       excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
       collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
     });
@@ -93,7 +94,7 @@ export class DocumentService {
           join(dirname(inputPath), rel.replace(/\.adoc$/, '.htm')),
           rel,
           { format: g.glossaryFormat, title: g.glossaryTitle },
-          options.excludeConditions,
+          options,
         );
         if (glossaryAdoc) {
           await mkdir(dirname(join(dirname(outputPath), rel)), { recursive: true });
@@ -110,6 +111,7 @@ export class DocumentService {
     const { convertTopicFileToWriterside } = await import('../../flare2adoc/index');
     const res = convertTopicFileToWriterside(inputPath, {
       excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
       collapsible: options.markdownOptions?.collapsible !== false,
     });
     if (outputPath) {

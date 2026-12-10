@@ -6,6 +6,7 @@
  *
  * Options
  *   --exclude <Set.Tag>    exclude a condition tag (repeatable)
+ *   --include <Set.Tag>    include only these condition tags (repeatable); untagged content stays
  *   --inline-variables     write variable values instead of {attributes}
  *   --no-books             do not create book-*.adoc master documents per TOC
  *   --no-resources         do not copy images/videos
@@ -21,20 +22,23 @@ import { convertProject, convertProjectToWriterside, convertTopicFile, convertTo
 import { validateFiles } from './validate';
 
 const args = process.argv.slice(2);
-const flags = new Set(args.filter((a) => a.startsWith('--') && a !== '--exclude'));
+const flags = new Set(args.filter((a) => a.startsWith('--') && a !== '--exclude' && a !== '--include'));
 const exclude: string[] = [];
+const include: string[] = [];
 const pos: string[] = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--exclude') exclude.push(args[++i]);
+  else if (args[i] === '--include') include.push(args[++i]);
   else if (!args[i].startsWith('--')) pos.push(args[i]);
 }
 if (pos.length < 2) {
-  console.error('usage: flare2adoc <project-dir|topic.htm> <out> [--exclude Set.Tag] [--inline-variables] [--no-books] [--no-resources] [--collapsible] [--rename] [--writerside] [--validate]');
+  console.error('usage: flare2adoc <project-dir|topic.htm> <out> [--exclude Set.Tag] [--include Set.Tag] [--inline-variables] [--no-books] [--no-resources] [--collapsible] [--rename] [--writerside] [--validate]');
   process.exit(2);
 }
 const [input, out] = pos;
 const opts = {
   excludeConditions: exclude,
+  includeConditions: include,
   inlineVariables: flags.has('--inline-variables'),
   books: !flags.has('--no-books'),
   copyResources: !flags.has('--no-resources'),

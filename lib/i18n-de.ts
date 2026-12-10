@@ -215,6 +215,9 @@ export const de: Record<string, string> = {
   '1 file': '1 Datei',
   'Excluding: {count} condition(s)': 'Ausgeschlossen: {count} Bedingung(en)',
   'Including only: {count} condition(s)': 'Nur eingeschlossen: {count} Bedingung(en)',
+  'Including only: {count} condition(s); content with other conditions is left out':
+    'Nur eingeschlossen: {count} Bedingung(en); Inhalte mit anderen Bedingungen entfallen',
+  'Select at least one condition to include.': 'Mindestens eine Bedingung zum Einschließen auswählen.',
   'Reset to Recommended': 'Empfehlung wiederherstellen',
   Cancel: 'Abbrechen',
   'Continue with Selection': 'Mit dieser Auswahl fortfahren',

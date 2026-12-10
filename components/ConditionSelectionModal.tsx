@@ -36,7 +36,7 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react'
-import { ConditionPresetManager, ConditionPreset } from '@/lib/condition-presets'
+import { ConditionPresetManager, ConditionPreset, matchPresetConditions } from '@/lib/condition-presets'
 import { useT } from '@/lib/i18n'
 
 // Helper component for highlighted text
@@ -150,7 +150,7 @@ export function ConditionSelectionModal({
 
   // Load available presets
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && analysisResult) {
       const presets = ConditionPresetManager.getAllPresets()
       setAvailablePresets(presets)
       
@@ -164,22 +164,25 @@ export function ConditionSelectionModal({
           return
         }
       }
+      // no preset: start with the recommended exclusions (once per analysis, not on every change)
+      setSelectedMode('exclude')
+      setExcludeConditions(new Set(analysisResult.recommendedExclusions ?? []))
+      setIncludeConditions(new Set())
     }
-  }, [isOpen])
-
-  // Initialize with recommended exclusions if no preset is applied
-  useEffect(() => {
-    if (analysisResult?.recommendedExclusions && selectedPresetId === '') {
-      setExcludeConditions(new Set(analysisResult.recommendedExclusions))
-    }
-  }, [analysisResult, selectedPresetId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, analysisResult])
 
   // Handler functions (defined before useEffect to avoid circular dependency)
+  // Only the list of the active mode applies: "Exclude" sends the excluded tags,
+  // "Include only" the included ones (every other tag is then left out by the converter).
+  const canConfirm = selectedMode === 'exclude' || includeConditions.size > 0
   const handleConfirm = () => {
-    onConfirm({
-      excludeConditions: Array.from(excludeConditions),
-      includeConditions: Array.from(includeConditions)
-    })
+    if (!canConfirm) return
+    onConfirm(
+      selectedMode === 'exclude'
+        ? { excludeConditions: Array.from(excludeConditions), includeConditions: [] }
+        : { excludeConditions: [], includeConditions: Array.from(includeConditions) }
+    )
     onClose()
   }
 
@@ -276,9 +279,11 @@ export function ConditionSelectionModal({
   }, [analysisResult, searchQuery])
 
   // Preset handling functions
+  // Presets name conditions in general terms ("Draft"); select the project's matching tags ("Status.Draft")
   const applyPreset = (preset: ConditionPreset) => {
-    setExcludeConditions(new Set(preset.excludeConditions))
-    setIncludeConditions(new Set(preset.includeConditions))
+    const available = analysisResult?.conditions ?? []
+    setExcludeConditions(new Set(matchPresetConditions(preset.excludeConditions, available)))
+    setIncludeConditions(new Set(matchPresetConditions(preset.includeConditions, available)))
     
     // Set the appropriate mode based on preset
     if (preset.includeConditions.length > 0) {
@@ -780,7 +785,11 @@ export function ConditionSelectionModal({
 
         <DialogFooter className="flex flex-col sm:flex-row sm:items-center sm:justify-between space-y-4 sm:space-y-0">
           <div className="text-sm text-muted-foreground text-center sm:text-left">
-            {selectedMode === 'exclude' ? t('Excluding: {count} condition(s)', { count: totalSelected }) : t('Including only: {count} condition(s)', { count: totalSelected })}
+            {selectedMode === 'exclude'
+              ? t('Excluding: {count} condition(s)', { count: totalSelected })
+              : totalSelected > 0
+                ? t('Including only: {count} condition(s); content with other conditions is left out', { count: totalSelected })
+                : t('Select at least one condition to include.')}
           </div>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center space-y-2 sm:space-y-0 sm:space-x-2">
             <Button variant="outline" onClick={handleReset}>
@@ -789,7 +798,7 @@ export function ConditionSelectionModal({
             <Button variant="outline" onClick={onClose}>
               {t('Cancel')}
             </Button>
-            <Button onClick={handleConfirm}>
+            <Button onClick={handleConfirm} disabled={!canConfirm} title={canConfirm ? undefined : t('Select at least one condition to include.')}>
               {t('Continue with Selection')}
             </Button>
           </div>

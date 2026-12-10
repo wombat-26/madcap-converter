@@ -18,6 +18,11 @@ import { decodeText, fsPath, isEl, isExternalUrl, isText, nfc, rawText, safeDeco
 export interface LoadOptions {
   /** Condition tags ("Set.Tag") to exclude. Content is dropped when ALL of its conditions are excluded. */
   excludeConditions?: string[];
+  /**
+   * Condition tags to include ("include only"). When given, every other tag counts as excluded;
+   * an included tag wins over the same tag in excludeConditions. Content without conditions stays.
+   */
+  includeConditions?: string[];
   warn?: (msg: string) => void;
 }
 
@@ -81,10 +86,37 @@ export function conditionList(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
-export function isExcludedBy(value: string | undefined, exclude: Set<string>): boolean {
-  if (!exclude.size) return false;
+/** Normalised condition tag: no-break spaces and runs of spaces become one space. */
+export function normalizeCondition(tag: string): string {
+  return tag.replace(/\u00a0|&#160;/g, ' ').trim().replace(/\s+/g, ' ');
+}
+
+export function conditionSet(tags: string[] | undefined): Set<string> {
+  return new Set((tags ?? []).map(normalizeCondition).filter(Boolean));
+}
+
+/**
+ * Whether content with the given madcap:conditions value is dropped.
+ *
+ * A tag is "off" when it is excluded, or when an include list is given and the tag is not in it;
+ * an included tag is always "on". Content is dropped only when ALL of its tags are off, so
+ * `Print, Internal` with only `Internal` off stays (as in Flare, a single kept tag keeps the content).
+ * Content without conditions always stays.
+ */
+export function isExcludedBy(value: string | undefined, exclude: Set<string>, include?: Set<string>): boolean {
+  const including = !!include && include.size > 0;
+  if (!exclude.size && !including) return false;
   const conds = conditionList(value);
-  return conds.length > 0 && conds.every((c) => exclude.has(c));
+  if (!conds.length) return false;
+  const off = (c: string) => (include?.has(c) ? false : including || exclude.has(c));
+  return conds.every(off);
+}
+
+/** Condition test for a run: true when content with this madcap:conditions value is dropped. */
+export function conditionFilter(opts: { excludeConditions?: string[]; includeConditions?: string[] }): (value: string | undefined) => boolean {
+  const exclude = conditionSet(opts.excludeConditions);
+  const include = conditionSet(opts.includeConditions);
+  return (value) => isExcludedBy(value, exclude, include);
 }
 
 export function loadDoc(path: string, opts: LoadOptions = {}, stack: string[] = []): LoadedDoc {
@@ -94,17 +126,18 @@ export function loadDoc(path: string, opts: LoadOptions = {}, stack: string[] = 
 
 export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stack: string[] = []): LoadedDoc {
   const warn = opts.warn ?? (() => {});
-  const exclude = new Set((opts.excludeConditions ?? []).map((c) => c.replace(/\u00a0/g, ' ').trim()));
+  const dropped = conditionFilter(opts);
+  const filtering = !!(opts.excludeConditions?.length || opts.includeConditions?.length);
   const $ = parseHtml(html);
   const all = $('*').toArray() as Element[];
   const htmlEl = all.find((e) => e.tagName === 'html');
-  const excluded = isExcludedBy(htmlEl?.attribs['madcap:conditions'], exclude);
+  const excluded = dropped(htmlEl?.attribs['madcap:conditions']);
 
   // 1. conditions
-  if (exclude.size) {
+  if (filtering) {
     for (const el of all) {
       if (el.tagName === 'html' || !el.parent) continue;
-      if (isExcludedBy(el.attribs['madcap:conditions'], exclude)) $(el).remove();
+      if (dropped(el.attribs['madcap:conditions'])) $(el).remove();
     }
   }
 

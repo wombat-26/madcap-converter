@@ -51,7 +51,7 @@ WritersideMarkdownConverter …) were removed in December 2026.
 - `preprocess.ts`: conditions, absolute URLs, snippets, one `<pre>` per line joined; `rules.ts`: Flare
   rules shared by both writers; `converter.ts`: AsciiDoc writer; `writerside.ts`: Writerside writer;
   `index.ts` / `writerside-project.ts`: project batch, resources, variables, TOCs → books / instances
-- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--collapsible] [--validate]`
+- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--include Set.Tag] [--collapsible] [--validate]`
 - Tests: `tests/flare2adoc.test.ts`, `tests/flare2adoc-writerside.test.ts` (fixture `tests/fixtures/flare2adoc-project`)
 
 **ConditionAnalyzer** (`src/core/services/condition-analyzer.ts`) – conditions found in an upload (condition dialog)
