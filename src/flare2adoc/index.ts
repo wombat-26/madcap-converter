@@ -10,9 +10,10 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, extname, join, relative, resolve } from 'path';
 import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
 import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
-import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
+import { loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
 import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
 import { walkMedia, walkTopics } from './files';
+import { loadTargets, optionsForTarget, selectTargets, targetFolders, type FlareTarget } from './targets';
 
 export { FlareAsciiDocConverter } from './converter';
 
@@ -22,8 +23,11 @@ export interface GlossaryFileOptions {
   title?: string;
 }
 export { loadProject, findProjectRoot } from './project';
+export { loadTargets, parseTarget, selectTargets, type FlareTarget } from './targets';
 export {
   convertProjectToWriterside,
+  convertProjectTargetsToWriterside,
+  type WritersideTargetRun,
   convertTopicFileToWriterside,
   convertTopicHtmlToWriterside,
   renderVList,
@@ -45,6 +49,10 @@ export interface Flare2AdocOptions {
   collapsible?: boolean;
   /** Create one master document per Flare TOC (default true). */
   books?: boolean;
+  /** Build books only from these TOC files (absolute paths); default: all TOCs of the project. */
+  tocs?: string[];
+  /** Variable values that replace the project's ("Set.Name" → value), e.g. from a target. */
+  variableOverrides?: Map<string, string>;
   /** Copy referenced images/videos/files into the output (default true). */
   copyResources?: boolean;
   /** Additionally copy every image/media file below the content root, used or not (default false). */
@@ -104,6 +112,7 @@ function variablesFile(vars: Map<string, string>): string {
 export function convertProject(input: string, outDir: string, options: Flare2AdocOptions = {}): ProjectReport {
   clearCache();
   const project = loadProject(input);
+  options.variableOverrides?.forEach((v, k) => project.variables.set(k, v));
   outDir = resolve(outDir);
   const skip = new Set(
     options.skipFolders ??
@@ -283,7 +292,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
   }
 
   if (options.books !== false) {
-    for (const toc of project.tocs) {
+    for (const toc of selectTocs(project, options.tocs)) {
       const book = buildBook(toc, project, titles, outDir, usesVars, (f, inBook) => {
         current = f;
         const env: ConvertEnv = {
@@ -490,4 +499,60 @@ export function renderGlossaryDocument(
   if (!res.adoc.includes('::')) return null;
   // as a book appendix the glossary is a level-1 section of the including book
   return glossary.format === 'book-appendix' ? res.adoc.replace(/^= (.*)$/m, '[appendix]\n== $1') : res.adoc;
+}
+
+// ---------------------------------------------------------------------------
+// Targets
+
+export interface TargetRun {
+  target: FlareTarget;
+  /** Folder of this target's output (below the output folder). */
+  outDir: string;
+  report?: ProjectReport;
+  /** Why nothing was written for this target. */
+  skippedReason?: string;
+}
+
+export interface TargetsReport {
+  projectRoot: string;
+  targets: TargetRun[];
+  warnings: string[];
+}
+
+/**
+ * One conversion per Flare target: its condition expression, master TOC and variable overrides
+ * apply, the result lands in `<out>/<target>/` with the target's TOC as the only book.
+ * `options.targetNames` limits the run to some targets (default: all).
+ */
+export function convertProjectTargets(
+  input: string,
+  outDir: string,
+  options: Flare2AdocOptions & { targetNames?: string[] } = {},
+): TargetsReport {
+  const project = loadProject(input);
+  const all = loadTargets(project);
+  const chosen = selectTargets(all, options.targetNames);
+  const report: TargetsReport = { projectRoot: project.root, targets: [], warnings: [] };
+  if (!all.length) report.warnings.push('The project has no targets (Project/Targets/*.fltar).');
+  if (options.targetNames?.length && chosen.length < options.targetNames.length) {
+    report.warnings.push(`Not all requested targets exist; available: ${all.map((t) => t.name).join(', ') || '(none)'}`);
+  }
+  const folders = targetFolders(chosen);
+  for (const target of chosen) {
+    report.warnings.push(...target.warnings);
+    const run: TargetRun = { target, outDir: join(resolve(outDir), folders.get(target)!) };
+    report.targets.push(run);
+    if (!target.masterToc) {
+      run.skippedReason = 'no master TOC';
+      continue;
+    }
+    const opts = optionsForTarget(target, { ...options, books: true });
+    const dropped = conditionFilter(opts);
+    if (!tocTopicLinks(target.masterToc, project, dropped).length) {
+      run.skippedReason = 'master TOC has no topics';
+      continue;
+    }
+    run.report = convertProject(input, run.outDir, opts);
+  }
+  return report;
 }

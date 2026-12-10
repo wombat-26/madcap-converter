@@ -318,3 +318,29 @@ export function loadImageClassSizes(contentRoot: string): Map<string, ImageSize>
   }
   return out;
 }
+
+/** Topic files linked from a TOC (nested .fltoc files followed), entries dropped by `dropped` left out. */
+export function tocTopicLinks(tocFile: string, project: FlareProject, dropped?: (conditions: string | undefined) => boolean): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>([tocFile]);
+  const walk = (entries: TocEntry[]) => {
+    for (const e of entries) {
+      if (e.link && extname(e.link).toLowerCase() === '.fltoc') {
+        if (!seen.has(e.link) && existsSync(e.link)) {
+          seen.add(e.link);
+          walk(parseToc(e.link, project, dropped));
+        }
+      } else if (e.link) out.push(e.link);
+      walk(e.children);
+    }
+  };
+  walk(parseToc(tocFile, project, dropped));
+  return out;
+}
+
+/** The TOCs to build books from: `only` (when given) or all TOCs of the project. */
+export function selectTocs(project: FlareProject, only?: string[]): string[] {
+  if (!only) return project.tocs;
+  const wanted = new Set(only.map(nfc));
+  return project.tocs.filter((t) => wanted.has(nfc(t)));
+}

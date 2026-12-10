@@ -29,6 +29,9 @@ export const de: Record<string, string> = {
   'Configure how files are processed': 'Festlegen, wie die Dateien verarbeitet werden',
   'Preserve folder structure': 'Ordnerstruktur beibehalten',
   'Rename files (remove spaces)': 'Dateien umbenennen (ohne Leerzeichen)',
+  'One output per Flare target': 'Eine Ausgabe pro Flare-Target',
+  "Each target's conditions, master TOC and variables apply; the result of every target goes into its own folder.":
+    'Pro Target gelten dessen Bedingungen, Haupt-TOC und Variablen; das Ergebnis jedes Targets landet in einem eigenen Ordner.',
   'Copy images': 'Bilder kopieren',
   'Include subfolders': 'Unterordner einbeziehen',
   'Output folder name': 'Name des Ausgabeordners',

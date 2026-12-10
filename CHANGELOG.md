@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   target `include[PDF], exclude[Online Help]`; 97 % of the book's text lines found in Flare's PDF).
 
 ### Added
+- **Flare targets (`.fltar`)**: `src/flare2adoc/targets.ts` reads the condition expression (basic
+  `include[]`/`exclude[]`; for advanced expressions the tags are applied with a warning), the master TOC and
+  variable overrides. `convertProjectTargets` / `convertProjectTargetsToWriterside` write one folder per
+  target with its TOC as the only book or instance; targets with no or an empty master TOC are skipped.
+  CLI: `--targets`, `--target <Name>`, `--list-targets`. Web app: switch *One output per Flare target*
+  (shown when the project contains `.fltar` files); `BatchService` option `useTargets`.
+- Options `tocs` and `variableOverrides` for project conversion (AsciiDoc and Writerside).
 - **Word in the browser**: `.docx` files are turned into HTML and pictures in the browser (mammoth browser
   build, `lib/word-in-browser.ts`); only the text goes to the server (upload bundle), so large Word files with
   pictures also convert on Netlify. Single Word files download as a ZIP with `images/`.

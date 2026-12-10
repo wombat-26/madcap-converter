@@ -79,6 +79,11 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --validate
 # Flare project to a Writerside module
 npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside
 
+# one output folder per Flare target (its conditions, master TOC and variables apply)
+npx tsx src/flare2adoc/cli.ts --list-targets "/path/to/Flare Project" x       # list the targets
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --targets          # all targets
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --target "Manual"  # one target (repeatable)
+
 # a single topic (snippets and variables are resolved when it lives in a Flare project)
 npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 ```
@@ -87,6 +92,8 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 |--------|--------|
 | `--exclude <Set.Tag>` | Exclude a condition tag (repeatable). |
 | `--include <Set.Tag>` | Include a condition tag (repeatable). Rules as in Flare, see *Conditions* below. |
+| `--targets` / `--target <Name>` | One output folder per Flare target (all, or the named ones); see *Targets* below. |
+| `--list-targets` | Print the project's targets (type, master TOC, condition expression) and exit. |
 | `--inline-variables` | Write variable values instead of references. |
 | `--rename` | Name output files after the topic title, links included. |
 | `--collapsible` | AsciiDoc: keep dropdowns collapsible. Default: the dropdown title becomes a heading. |
@@ -150,16 +157,37 @@ missing in the Flare source become comments.
 * **Word documents**: one topic per chapter with a TOC (book or instance); API paths, URLs, method lines and
   JSON/XML in normal paragraphs become code blocks; `{{ name }}` placeholders become variables.
 
+## Targets
+
+A Flare target decides what a build contains. With `--targets` (CLI) or *One output per Flare target* (web app,
+shown when the dropped project has `.fltar` files) every target is converted into its own folder
+(`<out>/<target-name>/`):
+
+* the **condition expression** (`include[...]`, `exclude[...]`) applies with Flare's rules, see *Conditions*;
+  conditions you set in the dialog or with `--include` / `--exclude` are added,
+* the **master TOC** is the only book (AsciiDoc) or instance (Writerside) of that folder,
+* **variable overrides** of the target replace the project values in `_variables.adoc` / `v.list`.
+
+```text
+out/
+  benutzerhandbuch/   book-pdf-user.adoc, topics, images, _variables.adoc
+  online-benutzer/    book-online-user.adoc, topics, images, _variables.adoc
+```
+
 ## Known limitations
 
 What the converter cannot do (yet), so you know where manual work remains.
 
 ### Flare projects
-* **Targets (`.fltar`) are not read.** Conditions are chosen in the condition dialog (or with `--exclude` /
-  `--include`), not taken from a Flare target; set the same Include/Exclude as the target. Target-specific
-  variable overrides are ignored. One selection applies to the whole run, so a topic that differs per book
-  needs one run per variant.
-* **Advanced condition expressions** (`and`, `or`, `not`) are not supported, only Basic-mode Include/Exclude.
+* **Targets (`.fltar`) are read only for what decides the content:** condition expression, master TOC and
+  variable overrides. Skins, page layouts, stylesheets and output formats do not apply to AsciiDoc or
+  Writerside. Without `--targets` (or the web switch) targets are ignored and one selection applies to the
+  whole run. Every target is converted on its own, so topics that several targets share are written once per
+  target. Targets without a master TOC or with an empty one are skipped. The variable override syntax of
+  `.fltar` is read as `Variable` elements with `Name` and value; this is not verified against a Flare
+  project that uses overrides.
+* **Advanced condition expressions** (`and`, `or`, `not`, parentheses) are not evaluated: only the tags named in
+  `include[...]` / `exclude[...]` are applied, with a warning.
 * **Conditions are resolved, not kept:** content that stays is written without condition markup (no
   `ifdef` in AsciiDoc, no instance filters in Writerside).
 * **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related

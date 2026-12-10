@@ -95,6 +95,9 @@ export default function MadCapConverterWebUI() {
   const [renameFiles, setRenameFiles] = useState(true)
   const [copyImages, setCopyImages] = useState(true)
   const [recursive, setRecursive] = useState(true)
+  // Flare targets (.fltar) in the dropped project: one output folder per target
+  const [useTargets, setUseTargets] = useState(false)
+  const hasTargets = files.some(f => /\.fltar$/i.test(relativePathOf(f)))
   // Preflight warnings modal state
   const [preflightWarnings, setPreflightWarnings] = useState<string[]>([])
   const [showPreflightModal, setShowPreflightModal] = useState(false)
@@ -420,6 +423,7 @@ export default function MadCapConverterWebUI() {
         renameFiles,
         copyImages,
         recursive,
+        useTargets: useTargets && hasTargets,
         excludeConditions: selectedExcludeConditions,
         includeConditions: selectedIncludeConditions,
       }))
@@ -736,6 +740,17 @@ export default function MadCapConverterWebUI() {
                       />
                       <Label htmlFor="recursive">{t('Include subfolders')}</Label>
                     </div>
+                    {hasTargets && (
+                      <div className="col-span-2 space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <Switch id="use-targets" checked={useTargets} onCheckedChange={setUseTargets} />
+                          <Label htmlFor="use-targets">{t('One output per Flare target')}</Label>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {t("Each target's conditions, master TOC and variables apply; the result of every target goes into its own folder.")}
+                        </p>
+                      </div>
+                    )}
                   </div>
                   
                   <div className="space-y-2">

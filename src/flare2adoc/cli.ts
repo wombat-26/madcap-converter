@@ -14,25 +14,51 @@
  *   --rename               name output files after the topic title (h1)
  *   --writerside           write a Writerside help module (topics/*.md, images/, v.list, *.tree) instead of AsciiDoc
  *   --no-collapsible       Writerside: dropdowns as plain chapters (default: collapsible chapters)
+ *   --targets              one output folder per Flare target (its conditions, master TOC and variables)
+ *   --target <Name>        like --targets, only for this target (repeatable)
+ *   --list-targets         list the project's targets and exit
  *   --validate             render every result with Asciidoctor and report problems
  */
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, join, relative } from 'path';
-import { convertProject, convertProjectToWriterside, convertTopicFile, convertTopicFileToWriterside } from './index';
+import {
+  convertProject,
+  convertProjectTargets,
+  convertProjectTargetsToWriterside,
+  convertProjectToWriterside,
+  convertTopicFile,
+  convertTopicFileToWriterside,
+  loadProject,
+  loadTargets,
+} from './index';
 import { validateFiles } from './validate';
 
 const args = process.argv.slice(2);
-const flags = new Set(args.filter((a) => a.startsWith('--') && a !== '--exclude' && a !== '--include'));
+const flags = new Set(args.filter((a) => a.startsWith('--') && a !== '--exclude' && a !== '--include' && a !== '--target'));
 const exclude: string[] = [];
 const include: string[] = [];
+const targetNames: string[] = [];
 const pos: string[] = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--exclude') exclude.push(args[++i]);
   else if (args[i] === '--include') include.push(args[++i]);
+  else if (args[i] === '--target') targetNames.push(args[++i]);
   else if (!args[i].startsWith('--')) pos.push(args[i]);
 }
+if (flags.has('--list-targets') && pos.length >= 1) {
+  const project = loadProject(pos[0]);
+  const targets = loadTargets(project);
+  if (!targets.length) console.log('no targets (Project/Targets/*.fltar)');
+  for (const t of targets) {
+    const toc = t.masterToc ? relative(project.root, t.masterToc) : '(none)';
+    const expr = t.expression ? t.expression : '(no conditions)';
+    console.log(`${t.name}  [${t.type || '?'}]  TOC: ${toc}  conditions: ${expr}${t.variables.size ? `  variables: ${t.variables.size}` : ''}`);
+    t.warnings.forEach((w) => console.warn('warn:', w));
+  }
+  process.exit(0);
+}
 if (pos.length < 2) {
-  console.error('usage: flare2adoc <project-dir|topic.htm> <out> [--exclude Set.Tag] [--include Set.Tag] [--inline-variables] [--no-books] [--no-resources] [--collapsible] [--rename] [--writerside] [--validate]');
+  console.error('usage: flare2adoc <project-dir|topic.htm> <out> [--exclude Set.Tag] [--include Set.Tag] [--inline-variables] [--no-books] [--no-resources] [--collapsible] [--rename] [--writerside] [--targets | --target <Name>] [--list-targets] [--validate]');
   process.exit(2);
 }
 const [input, out] = pos;
@@ -45,6 +71,48 @@ const opts = {
   collapsible: flags.has('--collapsible'),
   renameFiles: flags.has('--rename'),
 };
+
+const useTargets = flags.has('--targets') || targetNames.length > 0;
+if (useTargets && statSync(input).isFile()) {
+  console.error('--targets needs a Flare project folder, not a single topic');
+  process.exit(2);
+}
+
+if (useTargets && flags.has('--writerside')) {
+  const rep = convertProjectTargetsToWriterside(input, out, { ...opts, targetNames, collapsible: !flags.has('--no-collapsible') });
+  for (const t of rep.targets) {
+    if (!t.report) {
+      console.log(`target:    ${t.target.name}  skipped (${t.skippedReason})`);
+      continue;
+    }
+    console.log(`target:    ${t.target.name}  ${t.report.topics.length} topics, ${t.report.skipped.length} dropped by condition  → ${relative(process.cwd(), t.outDir)}`);
+    t.report.missingMedia.forEach((m) => console.warn('missing:', m));
+    t.report.warnings.forEach((w) => console.warn('warn:', `${t.target.name}: ${w}`));
+  }
+  rep.warnings.forEach((w) => console.warn('warn:', w));
+  process.exit(0);
+}
+
+if (useTargets) {
+  const t0 = Date.now();
+  const rep = convertProjectTargets(input, out, { ...opts, targetNames });
+  const files: string[] = [];
+  for (const t of rep.targets) {
+    if (!t.report) {
+      console.log(`target:    ${t.target.name}  skipped (${t.skippedReason})`);
+      continue;
+    }
+    console.log(`target:    ${t.target.name}  ${t.report.topics.length} topics, ${t.report.skipped.length} dropped by condition  → ${relative(process.cwd(), t.outDir)}`);
+    t.report.books.forEach((b) => console.log(`book:      ${relative(process.cwd(), b)}`));
+    t.report.missingResources.forEach((m) => console.warn('missing:', m));
+    t.report.warnings.forEach((w) => console.warn('warn:', `${t.target.name}: ${w}`));
+    files.push(...t.report.topics.map((x) => x.output), ...t.report.books);
+  }
+  rep.warnings.forEach((w) => console.warn('warn:', w));
+  console.log(`done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  if (flags.has('--validate')) report(validateFiles(files));
+  process.exit(process.exitCode ?? 0);
+}
 
 if (flags.has('--writerside')) {
   if (statSync(input).isFile()) {

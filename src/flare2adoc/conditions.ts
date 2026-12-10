@@ -52,3 +52,28 @@ export function conditionCase(exclude: Set<string>, include: Set<string>): Condi
   if (!exclude.size) return 'include-only';
   return 'exclude';
 }
+
+export interface ConditionExpression {
+  include: string[];
+  exclude: string[];
+  /** The expression uses more than include[...]/exclude[...] (and/or/not, parentheses): only the tag lists are used. */
+  advanced: boolean;
+}
+
+/**
+ * The ConditionTagExpression of a target, e.g.
+ * `include["Target Presentation.PDF"], exclude["Target Presentation.Online Help"]`.
+ * Basic expressions are read completely. For an advanced expression (operators, parentheses)
+ * the tags mentioned in include[] / exclude[] are returned and `advanced` is set.
+ */
+export function parseConditionExpression(expression: string | undefined): ConditionExpression {
+  const out: ConditionExpression = { include: [], exclude: [], advanced: false };
+  if (!expression || !expression.trim()) return out;
+  const rest = expression.replace(/(include|exclude)\s*\[([^\]]*)\]/gi, (_, kind: string, list: string) => {
+    const tags = [...list.matchAll(/"([^"]*)"|'([^']*)'/g)].map((m) => normalizeCondition(m[1] ?? m[2] ?? ''));
+    (kind.toLowerCase() === 'include' ? out.include : out.exclude).push(...tags.filter(Boolean));
+    return ' ';
+  });
+  out.advanced = /[^\s,]/.test(rest);
+  return out;
+}

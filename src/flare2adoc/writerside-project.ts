@@ -11,8 +11,9 @@ import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs
 import { basename, dirname, extname, join, resolve } from 'path';
 import { walkMedia, walkTopics } from './files';
 import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
-import { loadGlossary, loadImageClassSizes, loadProject, parseToc, type FlareProject, type TocEntry } from './project';
+import { loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type TocEntry } from './project';
 import { fsPath, nfc, relPosix, slug, writersideId } from './util';
+import { loadTargets, optionsForTarget, selectTargets, targetFolders, type FlareTarget } from './targets';
 import { FlareWritersideConverter, type WritersideEnv } from './writerside';
 
 export interface WritersideProjectOptions {
@@ -23,6 +24,10 @@ export interface WritersideProjectOptions {
   collapsible?: boolean;
   /** One instance (.tree) per Flare TOC (default true). */
   instances?: boolean;
+  /** Instances only from these TOC files (absolute paths); default: all TOCs. */
+  tocs?: string[];
+  /** Variable values that replace the project's ("Set.Name" → value), e.g. from a target. */
+  variableOverrides?: Map<string, string>;
   /** Copy referenced images/videos (default true). */
   copyResources?: boolean;
   /** Also copy every image/media file of the project, used or not (default false). */
@@ -79,6 +84,7 @@ export function renderVList(variables: Map<string, string>, varNames: Map<string
 export function convertProjectToWriterside(input: string, outDir: string, options: WritersideProjectOptions = {}): WritersideReport {
   clearCache();
   const project = loadProject(input);
+  options.variableOverrides?.forEach((v, k) => project.variables.set(k, v));
   outDir = resolve(outDir);
   const skip = new Set(
     options.skipFolders ??
@@ -246,7 +252,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
 
   const dropped = conditionFilter(options);
   if (options.instances !== false && project.tocs.length) {
-    for (const toc of project.tocs) {
+    for (const toc of selectTocs(project, options.tocs)) {
       const used = new Set<string>();
       let start = '';
       const resolveTitle = (t: string | undefined) =>
@@ -381,4 +387,45 @@ function convertSingle(
     media,
     vlist: res.usedVariables.size ? renderVList(project.variables, varNames, res.usedVariables) : '',
   };
+}
+
+export interface WritersideTargetRun {
+  target: FlareTarget;
+  outDir: string;
+  report?: WritersideReport;
+  skippedReason?: string;
+}
+
+/** One Writerside module per Flare target (see convertProjectTargets): `<out>/<target>/`. */
+export function convertProjectTargetsToWriterside(
+  input: string,
+  outDir: string,
+  options: WritersideProjectOptions & { targetNames?: string[] } = {},
+): { projectRoot: string; targets: WritersideTargetRun[]; warnings: string[] } {
+  const project = loadProject(input);
+  const all = loadTargets(project);
+  const chosen = selectTargets(all, options.targetNames);
+  const warnings: string[] = [];
+  const targets: WritersideTargetRun[] = [];
+  if (!all.length) warnings.push('The project has no targets (Project/Targets/*.fltar).');
+  if (options.targetNames?.length && chosen.length < options.targetNames.length) {
+    warnings.push(`Not all requested targets exist; available: ${all.map((t) => t.name).join(', ') || '(none)'}`);
+  }
+  const folders = targetFolders(chosen);
+  for (const target of chosen) {
+    warnings.push(...target.warnings);
+    const run: WritersideTargetRun = { target, outDir: join(resolve(outDir), folders.get(target)!) };
+    targets.push(run);
+    if (!target.masterToc) {
+      run.skippedReason = 'no master TOC';
+      continue;
+    }
+    const opts = optionsForTarget(target, { ...options, instances: true });
+    if (!tocTopicLinks(target.masterToc, project, conditionFilter(opts)).length) {
+      run.skippedReason = 'master TOC has no topics';
+      continue;
+    }
+    run.report = convertProjectToWriterside(input, run.outDir, opts);
+  }
+  return { projectRoot: project.root, targets, warnings };
 }
