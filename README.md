@@ -197,6 +197,14 @@ Core tests: `tests/flare2adoc.test.ts` and `tests/flare2adoc-writerside.test.ts`
 and JM DE 7.5 (289 topics); the only remaining findings are links and images already broken in the Flare
 sources. The conversion was also checked once on Windows, macOS and Linux with identical results.
 
+## About and contact
+
+I provide this tool on GitHub at <https://github.com/wombat-26/madcap-converter> and as a ready-to-use web app at
+<https://madcapflare.netlify.app>.
+
+If your documentation team needs support moving to docs-as-code and CI, I would be glad to get to know you.
+Email: [meckardt@me.com](mailto:meckardt@me.com)
+
 ## License
 
 ISC, see [LICENSE](LICENSE).
