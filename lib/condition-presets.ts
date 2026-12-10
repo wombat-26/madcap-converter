@@ -2,7 +2,6 @@ export interface ConditionPreset {
   id: string
   name: string
   description: string
-  icon: string
   excludeConditions: string[]
   includeConditions: string[]
   isBuiltIn: boolean
@@ -15,7 +14,6 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
     id: 'production',
     name: 'Production Ready',
     description: 'Exclude all deprecated, draft, and internal content for production release',
-    icon: '🚀',
     excludeConditions: [
       'Deprecated', 'Draft', 'Internal', 'Beta', 'Alpha', 'Hidden', 
       'Legacy', 'Obsolete', 'Red', 'Gray', 'Grey', 'Black',
@@ -30,7 +28,6 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
     id: 'draft-review',
     name: 'Draft Review',
     description: 'Show only draft and beta content for internal review',
-    icon: '📝',
     excludeConditions: [],
     includeConditions: ['Draft', 'Beta', 'Internal'],
     isBuiltIn: true,
@@ -41,7 +38,6 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
     id: 'print-output',
     name: 'Print Output',
     description: 'Exclude online-only content and include print-specific content',
-    icon: '🖨️',
     excludeConditions: ['Online-Only', 'OnlineOnly', 'Hidden', 'Internal'],
     includeConditions: ['Print-Only', 'PrintOnly'],
     isBuiltIn: true,
@@ -52,7 +48,6 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
     id: 'customer-portal',
     name: 'Customer Portal',
     description: 'Include only customer-facing content, exclude internal documentation',
-    icon: '👥',
     excludeConditions: ['Internal', 'Hidden', 'Deprecated', 'Draft', 'Beta'],
     includeConditions: [],
     isBuiltIn: true,
@@ -63,7 +58,6 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
     id: 'maintenance',
     name: 'Maintenance Review',
     description: 'Show only deprecated and legacy content for cleanup',
-    icon: '🔧',
     excludeConditions: [],
     includeConditions: ['Deprecated', 'Legacy', 'Obsolete', 'Red', 'Cancelled'],
     isBuiltIn: true,
@@ -74,7 +68,6 @@ export const BUILTIN_PRESETS: ConditionPreset[] = [
     id: 'no-filter',
     name: 'No Filtering',
     description: 'Include all content regardless of conditions',
-    icon: '📋',
     excludeConditions: [],
     includeConditions: [],
     isBuiltIn: true,
