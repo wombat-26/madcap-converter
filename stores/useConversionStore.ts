@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { devtools, persist } from 'zustand/middleware'
+import { conditionExtract } from '@/lib/upload-bundle'
 
-export type OutputFormat = 'asciidoc' | 'writerside-markdown' | 'zendesk'
+export type OutputFormat = 'asciidoc' | 'writerside-markdown'
 
 export interface ConversionOptions {
   // Common options
@@ -10,6 +11,8 @@ export interface ConversionOptions {
   
   // AsciiDoc options
   asciidocOptions?: {
+    /** dropdowns as collapsible blocks instead of headings (default false) */
+    useCollapsibleBlocks?: boolean
     includeChapter?: boolean
     enableValidation?: boolean
     validationStrictness?: 'strict' | 'normal' | 'lenient'
@@ -43,6 +46,10 @@ export interface ConversionOptions {
   
   // Markdown options
   markdownOptions?: {
+    /** Writerside: Flare dropdowns as collapsible chapters (default true) */
+    collapsible?: boolean
+    /** Writerside: one instance (.tree) per Flare TOC (default true) */
+    instances?: boolean
     generateTOC?: boolean
     baseUrl?: string
     imageWidth?: number
@@ -51,19 +58,6 @@ export interface ConversionOptions {
     instanceName?: string
   }
   
-  // Zendesk options
-  zendeskOptions?: {
-    sectionId?: string
-    locale?: string
-    authorEmail?: string
-    preserveAnchors?: boolean
-    visibility?: string
-    permissionGroupId?: string
-    userSegmentId?: string
-    removeConditions?: boolean
-    conditionHandling?: string
-    preserveMadCapFeatures?: boolean
-  }
   
   // Variable options
   variableOptions?: {
@@ -151,7 +145,6 @@ interface ConversionActions {
   updateOptions: (options: Partial<ConversionOptions>) => void
   updateAsciidocOptions: (options: Partial<ConversionOptions['asciidocOptions']>) => void
   updateMarkdownOptions: (options: Partial<ConversionOptions['markdownOptions']>) => void
-  updateZendeskOptions: (options: Partial<ConversionOptions['zendeskOptions']>) => void
   updateVariableOptions: (options: Partial<ConversionOptions['variableOptions']>) => void
   updateGlossaryOptions: (options: Partial<ConversionOptions['glossaryOptions']>) => void
   
@@ -218,18 +211,14 @@ const initialState: ConversionState = {
       validateImagePaths: false,
     },
     markdownOptions: {
+      collapsible: true,
+      instances: true,
       generateTOC: false,
       baseUrl: '',
       imageWidth: 600,
       imageBaseUrl: '',
       removeEmptyTableCells: false,
       instanceName: 'default',
-    },
-    zendeskOptions: {
-      sectionId: '',
-      locale: 'en-us',
-      authorEmail: '',
-      preserveAnchors: false,
     },
     variableOptions: {
       extractVariables: true,
@@ -306,13 +295,6 @@ export const useConversionStore = create<ConversionStore>()(
             },
           })),
         
-        updateZendeskOptions: (options) =>
-          set((state) => ({
-            options: {
-              ...state.options,
-              zendeskOptions: { ...(state.options.zendeskOptions || {}), ...options },
-            },
-          })),
         
         updateVariableOptions: (options) =>
           set((state) => ({
@@ -366,55 +348,22 @@ export const useConversionStore = create<ConversionStore>()(
           set({ isAnalyzingConditions: true })
           
           try {
-            const formData = new FormData()
-            files.forEach(file => formData.append('files', file))
-            
-            // Convert files to the format expected by analyze-conditions API
-            const filePromises = files.map(file => {
-              return new Promise<{ name: string, content: string, isBase64: boolean }>((resolve) => {
-                const reader = new FileReader()
-                reader.onload = () => {
-                  resolve({
-                    name: file.name,
-                    content: reader.result as string,
-                    isBase64: false
-                  })
-                }
-                reader.readAsText(file)
-              })
-            })
-            
-            const fileContents = await Promise.all(filePromises)
-            console.log('[analyzeConditions] Read', fileContents.length, 'file contents')
-            
-            const response = await fetch('/api/analyze-conditions', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                files: fileContents,
-                sessionId: `analysis-${Date.now()}`
-              })
-            })
-            
-            console.log('[analyzeConditions] API response status:', response.status)
-            
-            if (response.ok) {
-              const result = await response.json()
-              console.log('[analyzeConditions] API result:', result)
-              if (result.success) {
-                console.log('[analyzeConditions] Setting modal to show, analysis:', result.analysis)
-                set({ 
-                  conditionAnalysisResult: result.analysis,
-                  showConditionModal: true 
-                })
-              } else {
-                console.error('[analyzeConditions] API returned error:', result.error)
-                get().addError('Failed to analyze conditions: ' + result.error)
-              }
-            } else {
-              console.error('[analyzeConditions] API response not ok:', response.status)
-              get().addError('Failed to analyze conditions')
+            // only topics/snippets, and of those only the condition attributes (small request)
+            const fileContents = await Promise.all(
+              files
+                .filter(file => /\.(htm|html|flsnp)$/i.test(file.name))
+                .map(async file => ({ name: file.name, content: await conditionExtract(file) }))
+            )
+            if (fileContents.length === 0) {
+              set({ isAnalyzingConditions: false })
+              return
             }
+            // analysed here in the browser: no request, no server time limit
+            const { ConditionAnalyzer } = await import('../src/core/services/condition-analyzer')
+            const { describeConditions } = await import('../lib/condition-analysis')
+            const analyzer = new ConditionAnalyzer()
+            const result = await analyzer.analyzeFiles(fileContents.map(f => ({ path: f.name, content: f.content })))
+            set({ conditionAnalysisResult: describeConditions(analyzer, result) as any, showConditionModal: true })
           } catch (error) {
             console.error('[analyzeConditions] Exception:', error)
             get().addError('Error analyzing conditions: ' + (error instanceof Error ? error.message : 'Unknown error'))

@@ -8,7 +8,7 @@ const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
   title: "MadCap Converter UI",
-  description: "Radix UI interface for MadCap Converter MCP server",
+  description: "Turn MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules, with variables, snippets, glossaries, conditions and TOCs kept intact.",
 }
 
 export default function RootLayout({

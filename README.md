@@ -1,36 +1,133 @@
 # MadCap Converter
 
-> **A comprehensive web application and Model Context Protocol (MCP) server that expertly converts MadCap Flare source files to multiple formats including Markdown, AsciiDoc, and Zendesk-optimized HTML. Features both a modern Next.js web interface and MCP server capabilities for seamless AI workflow integration.**
+> **A comprehensive web application and Model Context Protocol (MCP) server that expertly converts MadCap Flare source files to AsciiDoc and Writerside Markdown. Features both a modern Next.js web interface and MCP server capabilities for seamless AI workflow integration.**
 
-Transform your technical documentation with intelligent conversion that preserves structure, formatting, and semantic meaning while supporting advanced features like dynamic variable resolution, snippet processing, cross-reference handling, condition filtering, and comprehensive batch operations with specialized Zendesk Help Center support.
+Transform your technical documentation with intelligent conversion that preserves structure, formatting, and semantic meaning while supporting advanced features like dynamic variable resolution, snippet processing, cross-reference handling, condition filtering, and comprehensive batch operations.
 
 > IMPORTANT: Early prototype — only working and tested with macOS and Linux file paths. Windows paths are not yet supported/verified.
 
 
-## ✅ COMPLETE RESTORATION COMPLETED (August 2025)
+## 🆕 MadCap Flare → AsciiDoc (flare2adoc, December 2026)
 
-**ALL ADVANCED FUNCTIONALITY FULLY RESTORED**: Following a major regression in commit b3e2996 where ~75% of functionality was lost during web app conversion, a comprehensive restoration project has been completed:
+AsciiDoc output is produced by a new, compact pipeline in [`src/flare2adoc/`](src/flare2adoc/). It replaces the
+previous AsciiDoc converters for every `format: 'asciidoc'` conversion — in the web UI, the API routes and the
+MCP server — and is also available as a command line tool.
 
-### 🎯 Restoration Results
-- ✅ **28,156 lines** of advanced code restored from git history  
-- ✅ **Performance regression fixed**: 20x speed improvement (0.051s processing time)
-- ✅ **All specialized converters restored**: AsciiDoc (3,885 lines), HTML (3,119 lines), Writerside Markdown (1,957 lines)
-- ✅ **Advanced batch processing**: BatchService (2,219 lines) with full TOC support
-- ✅ **Complete project generation**: WritersideBatchService (645 lines) for Writerside projects
-- ✅ **Specialized content handlers**: Math notation, citations, performance optimization
-- ✅ **Enhanced UI**: All advanced options restored to web interface
-- ✅ **Production verification**: Comprehensive end-to-end testing completed
-=======
-## ✅ PROTOTYPE COMPLETED (July 2025)
+### Command line
 
-### 🚀 Current Status
-- **Build**: ✅ Next.js compilation successful
-- **APIs**: ✅ All 8 endpoints operational  
-- **Performance**: ✅ Sub-second processing confirmed (0.051s)
-- **UI**: ✅ All advanced options accessible
-- **Testing**: ✅ 21+ unit tests passing
-- **Production**: ✅ Ready for enterprise deployment
+```bash
+# whole project: every topic, images/videos, _variables.adoc, one book per TOC
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --validate
+
+# a single topic (snippets and variables are resolved when it lives in a Flare project)
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/02 Planung/01-01 CreatActivity.htm" out
+```
+
+| Option | Effect |
+|--------|--------|
+| `--exclude <Set.Tag>` | Exclude a condition tag (repeatable). Content is dropped when *all* of its conditions are excluded. |
+| `--inline-variables` | Write variable values instead of `{attribute}` references. |
+| `--rename` | Name output files after the topic title (`First Document` → `first-document.adoc`), links included. |
+| `--collapsible` | Keep dropdowns collapsible (`[%collapsible]`). Default: the dropdown title becomes a real heading. |
+| `--no-books` | Do not create `book-*.adoc` per TOC. |
+| `--no-resources` | Do not copy images and videos. |
+| `--validate` | Render every result with Asciidoctor and report its warnings. |
+
+### Output
+
+```
+out/
+├── _variables.adoc              # all Flare variables as AsciiDoc attributes
+├── book-online-user.adoc        # one combined document per Flare TOC
+├── 02 Planung/
+│   └── 01-01 CreatActivity.adoc # one file per topic, same folder structure as Content/
+└── Images/…                     # referenced images and videos
+```
+
+* Every topic is a **standalone document**: image, video and xref paths are plain paths relative to the file,
+  without `imagesdir` or other attribute tricks, so topics render in any AsciiDoc editor.
+* Every document header contains `:icons: font` and `:icon-set: apple`.
+* The **books** are generated as complete documents (paths relative to the output root, internal cross
+  references, level offset per TOC depth).
+
+### What it handles
+
+* **Malformed Flare lists** – `<ol>`/`<p>` directly inside `<ol>` belong to the preceding step (as Flare renders
+  them); nested content after a sub-list is attached correctly.
+* **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively.
+* **Variables** as attributes in `_variables.adoc`; DateTime variables are filled with the build date.
+* **Conditions** (`--exclude`), also for whole topics, snippets and glossary entries.
+* **Admonitions** from `div.note|tip|warning|important|caution|example` and label paragraphs
+  (`<span class="noteInDiv">Note:</span>`, `<p class="importantInDiv">`, `<i>Note</i>`); meaningful labels such as
+  „Attention! Data loss!" are kept as block title.
+* **Dropdowns** become headings one level below the current heading (`[discrete]` inside lists and boxes), or
+  collapsible blocks with `--collapsible`.
+* **Cross references**: `MadCap:xref` text is regenerated from the target (title or anchor paragraph), as Flare
+  does; anchors that exist in several topics are made unique; links to missing anchors are reported.
+* **Images**: sizes from the HTML or from the project stylesheet (e.g. `p img.IconInline { height: 18px }`),
+  written as `width` because Asciidoctor's CSS ignores a `height` attribute.
+* **Tables** (col/row spans, header rows, column widths, nested tables), **code snippets**, videos (HTML5,
+  YouTube, Vimeo), footnotes, keyboard keys, glossary proxy, Unicode file names (NFC).
+
+### Web UI and API
+
+`DocumentService` and `BatchService` use flare2adoc for every conversion; Word documents are turned into HTML
+with mammoth first (pictures into `images/`). With *Copy images* the complete image folders are copied, used or not. With
+`asciidocOptions.glossaryOptions.includeGlossary` a `glossary.adoc` (or `appendices/glossary.adoc` for
+`glossaryFormat: 'book-appendix'`) is written from the project's `.flglo` files.
+
+### Tests
+
+`tests/flare2adoc.test.ts` (fixture project in `tests/fixtures/flare2adoc-project`) covers the cases above and
+renders the results with Asciidoctor. The real-world reference is the CampaignPl EN project: 88 topics and two
+books render without a single Asciidoctor warning, and the text matches Flare's own HTML5 output.
+
+## 🆕 MadCap Flare → Writerside (December 2026)
+
+The same pipeline writes a [Writerside](https://www.jetbrains.com/help/writerside/) help module
+([`writerside.ts`](src/flare2adoc/writerside.ts), [`writerside-project.ts`](src/flare2adoc/writerside-project.ts)).
+Both writers share the Flare rules in [`rules.ts`](src/flare2adoc/rules.ts), so AsciiDoc and Writerside output
+contain the same text.
+
+```bash
+# whole project → Writerside module
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --writerside
+# a single topic (with v.list and images/ next to it)
+npx tsx src/flare2adoc/cli.ts "/path/to/topic.htm" out --writerside
+# dropdowns as plain chapters instead of collapsible ones
+npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --writerside --no-collapsible
+```
+
+Output, as Writerside expects it:
+
+| File | Content |
+|------|---------|
+| `writerside.cfg` | `<ihp>` with topics, images (`web-path`), `v.list` and the instances |
+| `<id>.tree` | one instance per Flare TOC (`ou.tree` for "Online User" …), start page = first topic |
+| `v.list` | all Flare variables (`%Set_Name%` in the topics; DateTime variables evaluated) |
+| `topics/*.md` | one Markdown topic per Flare topic, file named after the title (`create-a-new-activity.md`) |
+| `images/` | all images and videos, flat, referenced by file name |
+
+Mapping (following the Writerside documentation):
+
+- Notes/tips/warnings → `> …` blockquotes with `{style="note"|"warning"}`, label as bold title.
+- Lists with 4-space nesting, `{type="alpha-lower"}` / `{type="none"}` / `{start="n"}` after an empty line
+  (other Flare list styles fall back to numbers, with a warning).
+- Dropdowns → `## Title {id="…" collapsible="true"}`; if normal content follows a dropdown,
+  `<chapter title="…" collapsible="true">` so the content stays outside.
+- Images `![alt](file.png){ width="…" }`, inline icons sized by the stylesheet (`style="inline"` above 32 px).
+- Tables: Markdown tables when simple, otherwise `<table style="header-row">` with Markdown in the cells.
+- Videos `<video src="…"/>`, keys `<shortcut>`, code with language, cross-references `[text](topic.md#id)`.
+- `%…%` that is not a variable (URL encoding, code) gets `{ignore-vars="true"}`.
+
+In the web UI choose *Writerside Markdown*: a project folder becomes the module as ZIP, a single topic the
+Markdown file (plus `v.list`). Options: *Dropdowns as collapsible chapters*, *One instance per Flare TOC*.
+Tests: `tests/flare2adoc-writerside.test.ts`.
+Reference runs: CampaignPl EN (88 topics) and JM DE 7.5 (289 topics), text identical to the AsciiDoc output; the
+only remaining findings are links and images that are already broken in the Flare sources.
+
 ---
+
 
 ## 🌟 Features
 
@@ -40,14 +137,13 @@ Transform your technical documentation with intelligent conversion that preserve
 - **MadCap Flare Source Project** - Specialized processing for technical documentation with full MadCap element support
 
 ### Multiple Output Formats
-- **AsciiDoc** - Professional documentation format with clean, syntax-compliant output
-  - Enhanced list processing with proper consecutive numbering
-  - Intelligent inline/block image detection with proper sizing
+- **AsciiDoc** - clean, Asciidoctor-validated output via the flare2adoc pipeline (see above)
+  - Correct nested and malformed Flare lists, snippets, variables, conditions, admonitions, dropdowns
+  - Image sizes from HTML and project stylesheet, standalone topics plus one book per TOC
   - Glossary generation from MadCap .flglo files
 - **Writerside Markdown** - CommonMark 0.31.2 compliant markdown optimized for JetBrains Writerside
-- **Zendesk HTML** - Help Center optimized HTML with collapsible sections, styled callouts, and inline CSS
 
-**Note**: While the codebase contains additional converter implementations (enhanced-markdown, madcap-markdown, etc.), the current type system restricts output to these three primary formats.
+**Note**: While the codebase contains additional converter implementations (enhanced-markdown, madcap-markdown, etc.), the current type system restricts output to these two primary formats.
 
 ### MCP Integration
 - **Claude Desktop Compatible** - Seamless integration with AI workflows
@@ -68,7 +164,6 @@ Transform your technical documentation with intelligent conversion that preserve
 - 🗂️ **TOC-Based Structure Conversion** - Discover all TOCs (User Manual, Administration, etc.) and organize output folders by logical hierarchy instead of original file structure
 - 📖 **Enhanced AsciiDoc Book Generation** - Creates professional book structure with linked title resolution, chapter breaks, and proper book attributes
 - 🚫 **Smart Condition Filtering** - Automatically excludes deprecated, discontinued, and print-only content
-- 🎨 **Zendesk Optimization** - Converts dropdowns to collapsible details, applies inline styling, and handles video placeholders
 - 📝 **List Continuation Support** - Proper handling of `madcap:continue="true"` for sequential numbering across all formats
 - 🛡️ **macOS File Filtering** - Automatically excludes macOS metadata files (`._*` and `.DS_Store`) during batch processing
 
@@ -190,7 +285,7 @@ Open [http://localhost:3000](http://localhost:3000) to access the web interface.
 - **⚙️ Advanced Options**: Preserve structure, rename files, variable extraction, and more
 - **📂 Output Folder Selection**: Choose target directories using File System Access API (modern browsers)
 - **🔍 Real-time Validation**: Input validation and error handling with user feedback
-- **💾 Multiple Output Formats**: AsciiDoc, Writerside Markdown, and Zendesk HTML
+- **💾 Multiple Output Formats**: AsciiDoc and Writerside Markdown
 
 ### Testing Infrastructure
 The application includes a comprehensive testing suite:
@@ -215,7 +310,7 @@ Convert content directly from string input.
 |-----------|------|----------|-------------|
 | `input` | string | ✅ | Input content (HTML string or base64 for Word docs) |
 | `inputType` | enum | ✅ | Type: `html`, `word`, `madcap` |
-| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown`, `zendesk` |
+| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown` |
 | `preserveFormatting` | boolean | ❌ | Preserve original formatting (default: true) |
 | `extractImages` | boolean | ❌ | Extract and reference images (default: false) |
 | `outputPath` | string | ❌ | Save to file (returns content only if omitted) |
@@ -231,7 +326,7 @@ Convert documents from file system paths with advanced MadCap processing.
 |-----------|------|----------|-------------|
 | `inputPath` | string | ✅ | Path to source file |
 | `outputPath` | string | ✅ | Path for converted output |
-| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown`, `zendesk` |
+| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown` |
 | `preserveFormatting` | boolean | ❌ | Preserve original formatting (default: true) |
 | `extractImages` | boolean | ❌ | Extract images to files (default: false) |
 | `variableOptions` | object | ❌ | Variable extraction settings (see Variable Options below) |
@@ -246,7 +341,7 @@ Batch convert entire folder structures with link rewriting and structure preserv
 |-----------|------|----------|-------------|
 | `inputDir` | string | ✅ | Source directory path |
 | `outputDir` | string | ✅ | Destination directory path |
-| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown`, `zendesk` |
+| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown` |
 | `includePattern` | string | ❌ | File pattern to include (default: all supported) |
 | `excludePattern` | string | ❌ | File pattern to exclude |
 | `preserveStructure` | boolean | ❌ | Maintain folder hierarchy (default: true) |
@@ -295,7 +390,7 @@ Extract table of contents from MadCap .fltoc files and generate master documents
 | `fltocPath` | string | ✅ | Path to .fltoc file |
 | `contentBasePath` | string | ✅ | Base path for content files |
 | `outputPath` | string | ✅ | Path for generated master document |
-| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown`, `zendesk` |
+| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown` |
 
 #### `discover_tocs`
 Discover and analyze all Table of Contents (TOC) files in a MadCap Flare project.
@@ -313,13 +408,12 @@ Convert MadCap Flare project using TOC-based folder structure for all output for
 |-----------|------|----------|-------------|
 | `projectPath` | string | ✅ | Path to MadCap Flare project directory |
 | `outputDir` | string | ✅ | Destination directory path |
-| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown`, `zendesk` |
+| `format` | enum | ✅ | Output: `asciidoc`, `writerside-markdown` |
 | `generateMasterDoc` | boolean | ❌ | Generate master document from TOCs (default: true) |
 | `copyImages` | boolean | ❌ | Copy referenced images (default: true) |
 | `preserveFormatting` | boolean | ❌ | Preserve formatting (default: true) |
 | `extractImages` | boolean | ❌ | Extract images from documents (default: true) |
 | `variableOptions` | object | ❌ | Variable extraction settings (see Variable Options below) |
-| `zendeskOptions` | object | ❌ | Zendesk-specific settings |
 | `asciidocOptions` | object | ❌ | AsciiDoc-specific settings (see AsciiDoc Options below) |
 
 #### `get_supported_formats`
@@ -334,7 +428,7 @@ Validate cross-references and links in converted documents.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `outputDir` | string | ✅ | Directory containing converted files to validate |
-| `format` | enum | ✅ | Format of converted files: `asciidoc`, `writerside-markdown`, `zendesk` |
+| `format` | enum | ✅ | Format of converted files: `asciidoc`, `writerside-markdown` |
 
 #### `validate_input`
 Validate input paths and content before conversion.
@@ -542,55 +636,6 @@ The Writerside markdown converter provides CommonMark 0.31.2 compliant output op
 - ✅ Proper HTML entity decoding
 - ✅ Clean emphasis and strong formatting
 - ✅ MadCap-specific element handling
-
-### MadCap Flare to Zendesk Conversion
-
-**Claude Desktop:**
-```
-Convert MadCap Flare content to Zendesk Help Center format:
-Input: /path/to/madcap/project/Content
-Output: /path/to/output/directory
-Format: zendesk
-
-Options:
-- Generate external stylesheet: true
-- Inline styles: false (for clean HTML + external CSS)
-- Generate AI tags: true
-- Ignore videos: true
-```
-
-**Advanced Configuration Example:**
-```json
-{
-  "name": "convert_folder",
-  "arguments": {
-    "inputDir": "/path/to/madcap/project/Content",
-    "outputDir": "/path/to/output/directory",
-    "format": "zendesk",
-    "preserveStructure": true,
-    "copyImages": true,
-    "zendeskOptions": {
-      "generateTags": true,
-      "generateStylesheet": true,
-      "ignoreVideos": true,
-      "inlineStyles": false,
-      "locale": "en-us",
-      "cssOutputPath": "zendesk-styles.css"
-    }
-  }
-}
-```
-
-This will:
-- Convert all .htm files to complete .html documents with proper DOCTYPE and head sections
-- Transform MadCap dropdowns to HTML5 `<details>` elements
-- Resolve all MadCap variables to actual text values
-- Generate external CSS file for clean HTML separation
-- Process snippets and cross-references with unified preprocessing
-- Handle list continuation for proper sequential numbering
-- Apply context-aware image classification for optimal table display
-- Filter out deprecated/discontinued content automatically
-- Generate video placeholders for multimedia content
 
 ### MadCap Flare Folder Conversion
 
@@ -845,7 +890,7 @@ include::user/01-00-activities/01-04-filtergroup/index.adoc[]
 Convert my MadCap Flare project using TOC structure instead of file structure:
 Project: /path/to/madcap/project
 Output: /path/to/structured/output
-Format: zendesk
+Format: asciidoc
 
 Use TOC hierarchy to organize folders - I have User Manual and Administration TOCs that should become separate sections.
 ```
@@ -878,7 +923,7 @@ Use TOC hierarchy to organize folders - I have User Manual and Administration TO
 
 **Example Output Structure:**
 ```
-/ZendeskOutputStructured/
+/StructuredOutput/
 ├── master.adoc                     # Master document with all TOCs
 ├── user-manual/
 │   ├── getting-started/
@@ -912,7 +957,7 @@ Use TOC hierarchy to organize folders - I have User Manual and Administration TO
 
 ### MadCap Flare Specialization
 
-The converter provides sophisticated handling for MadCap Flare's unique elements with **unified preprocessing** ensuring consistent behavior across all output formats (Zendesk, Markdown, AsciiDoc):
+The converter provides sophisticated handling for MadCap Flare's unique elements with **unified preprocessing** ensuring consistent behavior across all output formats (Markdown, AsciiDoc):
 
 #### Dynamic Variable Resolution
 Automatically discovers and loads all `.flvar` files in the project, with intelligent fallback support:
@@ -1020,7 +1065,6 @@ Properly handles MadCap's `madcap:continue="true"` attribute for sequential numb
 **Cross-Format Consistency:**
 - **Markdown**: Uses proper numbering with continuation
 - **AsciiDoc**: Maintains sequential numbering across separated lists
-- **Zendesk**: Sets `start` attribute on `<ol>` elements for proper display
 
 #### DropDown Section Conversion
 Converts MadCap dropDowns to proper sections with optional collapsible blocks:
@@ -1092,12 +1136,12 @@ The converter intelligently handles various file types and automatically filters
 - Reduces conversion errors and warnings
 
 #### Style Conversion Mapping
-| MadCap Class | Markdown | AsciiDoc | Zendesk |
-|--------------|----------|----------|---------|
-| `mc-heading-1` | `# Title` | `= Title` | `<h1>Title</h1>` |
-| `mc-note` | `> **📝 NOTE:** Content` | `NOTE: Content` | `<blockquote class="zendesk-callout zendesk-note">` |
-| `mc-warning` | `> **⚠️ WARNING:** Content` | `WARNING: Content` | `<blockquote class="zendesk-callout zendesk-warning">` |
-| `mc-procedure` | Numbered list | Numbered list | `<ol class="zendesk-list">` |
+| MadCap Class | Markdown | AsciiDoc |
+|--------------|----------|----------|
+| `mc-heading-1` | `# Title` | `= Title` |
+| `mc-note` | `> **📝 NOTE:** Content` | `NOTE: Content` |
+| `mc-warning` | `> **⚠️ WARNING:** Content` | `WARNING: Content` |
+| `mc-procedure` | Numbered list | Numbered list |
 
 ### Comprehensive Writerside Project Conversion
 
@@ -1149,91 +1193,6 @@ writerside-project/
 ├── mobile.tree                 # Mobile instance TOC
 └── admin.tree                  # Admin instance TOC
 ```
-
-### Zendesk Help Center Optimization
-
-The converter provides specialized optimization for Zendesk Help Center with comprehensive HTML5 support:
-
-#### Collapsible Sections
-Converts MadCap dropdowns to native HTML5 details/summary:
-```html
-<!-- Input -->
-<MadCap:dropDown>
-    <MadCap:dropDownHead>
-        <MadCap:dropDownHotspot>Prerequisites</MadCap:dropDownHotspot>
-    </MadCap:dropDownHead>
-    <MadCap:dropDownBody>
-        <p>Content here...</p>
-    </MadCap:dropDownBody>
-</MadCap:dropDown>
-
-<!-- Zendesk Result -->
-<details class="zendesk-collapsible">
-    <summary><strong>Prerequisites</strong></summary>
-    <div class="collapsible-content">
-        <p>Content here...</p>
-    </div>
-</details>
-```
-
-#### Styled Callouts
-Transforms notes and warnings into Zendesk-compatible callouts:
-```html
-<!-- Input -->
-<p class="mc-note">Important information</p>
-
-<!-- Zendesk Result -->
-<blockquote class="zendesk-callout zendesk-note" style="padding: 1em; margin: 1em 0; border-left: 4px solid #007acc; border-radius: 4px; background-color: #f8f9fa;">
-    <p><strong>📝 Note:</strong> Important information</p>
-</blockquote>
-```
-
-#### Enhanced Image Processing
-Context-aware image classification with intelligent sizing for optimal display:
-
-**Smart Icon Detection:**
-- **Filename patterns**: `icon`, `symbol_`, `GUI-Elemente/` prefixes
-- **Size-based detection**: Images ≤32px automatically treated as inline icons
-- **Context awareness**: Small images in table cells (`<td>`) properly classified
-- **Dimension attributes**: Uses `height`/`width` attributes for classification
-
-**Image Type Optimization:**
-- **Inline icons**: 1em sizing with 24px max for table compatibility
-- **Screenshots**: Responsive with borders and margins for readability
-- **Feature images**: Medium-sized (300px) with proper spacing
-- **Default images**: Up to 600px width with auto height and margins
-
-**Table Icon Fixes:**
-- Small symbols in tables now display correctly as inline elements
-- Prevents oversized icons that break table layout
-- Maintains visual hierarchy and readability
-
-#### Video Placeholder Generation
-Converts video references to Zendesk upload placeholders:
-```html
-<!-- Input -->
-<video src="demo.mp4">Demo video</video>
-
-<!-- Zendesk Result -->
-<div class="zendesk-video-embed">
-    <p><strong>🎬 Video:</strong> demo.mp4</p>
-    <p><em>Upload this video to Zendesk and replace this placeholder with the embedded video.</em></p>
-    <p><strong>Video file:</strong> <code>demo.mp4</code></p>
-</div>
-```
-
-#### Inline CSS Support
-Provides configurable styling approach:
-- **Inline styles** (default): Embedded CSS for immediate compatibility
-- **Class-based**: CSS classes for custom styling integration
-- **Generated stylesheet**: Optional external CSS file for theme customization
-
-#### Table Optimization
-Ensures Zendesk-compatible table structure:
-- Proper thead/tbody hierarchy
-- Border styling for readability
-- Responsive design considerations
-- Header styling differentiation
 
 ### Batch Processing Features
 
@@ -1420,55 +1379,28 @@ Welcome to {product_name} version {version_number}!
 ```
 madcap-converter/
 ├── src/
-│   ├── types/
-│   │   └── index.ts                    # TypeScript interfaces
-│   ├── converters/
-│   │   ├── html-converter.ts           # HTML processing engine
-│   │   ├── word-converter.ts           # Word document handling
-│   │   ├── madcap-converter.ts         # MadCap to Markdown/AsciiDoc
-│   │   ├── zendesk-converter.ts        # MadCap to Zendesk HTML
-│   │   ├── asciidoc-converter.ts       # Enhanced AsciiDoc converter
-│   │   ├── citation-handler.ts         # Academic citation processing
-│   │   ├── enhanced-list-processor.ts  # Advanced list handling
-│   │   ├── math-notation-handler.ts    # Mathematical notation support
-│   │   ├── performance-optimizer.ts    # Performance enhancements
-│   │   ├── text-processor.ts           # Text formatting utilities
-│   │   └── index.ts                    # Converter exports
-│   ├── services/
-│   │   ├── madcap-preprocessor.ts      # Shared MadCap processing
-│   │   ├── variable-extractor.ts       # Variable extraction service
-│   │   ├── toc-discovery.ts            # TOC discovery utilities
-│   │   ├── html-preprocessor.ts        # HTML cleanup service
-│   │   ├── input-validator.ts          # Input validation
-│   │   ├── link-validator.ts           # Link validation service
-│   │   ├── progress-reporter.ts        # Progress tracking
-│   │   └── error-handler.ts            # Error handling utilities
-│   ├── document-service.ts             # Service coordination layer
-│   ├── batch-service.ts                # Folder processing service
-│   ├── toc-service.ts                  # TOC extraction service
-│   └── index.ts                        # MCP server implementation
-├── app/                                # Next.js app directory
-│   ├── api/mcp/route.ts               # MCP API endpoint
-│   ├── layout.tsx                      # Root layout
-│   └── page.tsx                        # Home page
-├── components/                         # React components
-│   ├── madcap-converter-ui.tsx        # Main UI component
-│   └── ui/                            # Radix UI components
-├── lib/                               # Utility libraries
-│   ├── mcp-client.ts                  # MCP client wrapper
-│   └── utils.ts                       # General utilities
-├── tests/                             # Test files
-│   └── asciidoc-converter.test.ts     # AsciiDoc converter tests
-├── build/                             # Compiled server JavaScript
-├── .next/                             # Next.js build output
-├── CLAUDE.md                          # Claude Code guidance
-├── package.json                       # Project dependencies
-├── tsconfig.json                      # Server TypeScript config
-├── tsconfig.ui.json                   # UI TypeScript config
-├── next.config.js                     # Next.js configuration
-├── tailwind.config.js                 # Tailwind CSS config
-├── jest.config.js                     # Jest test configuration
-└── README.md                          # This file
+│   ├── flare2adoc/                     # the conversion pipeline
+│   │   ├── preprocess.ts               # conditions, snippets, URLs, code blocks
+│   │   ├── rules.ts                    # Flare rules shared by both writers
+│   │   ├── converter.ts                # AsciiDoc writer
+│   │   ├── writerside.ts               # Writerside Markdown writer
+│   │   ├── index.ts                    # AsciiDoc project batch, books, glossary
+│   │   ├── writerside-project.ts       # Writerside module (cfg, trees, v.list)
+│   │   ├── project.ts, files.ts, util.ts, validate.ts
+│   │   └── cli.ts                      # command line
+│   └── core/
+│       ├── services/
+│       │   ├── document-service.ts     # single files (HTML, Word)
+│       │   ├── batch-service.ts        # folders / Flare projects
+│       │   ├── condition-analyzer.ts   # conditions of an upload
+│       │   └── flvar-parser.ts         # used by /api/debug-flvar
+│       └── types/index.ts
+├── app/                                # Next.js app and API routes
+├── components/                         # React UI (madcap-converter-web-ui-refactored.tsx)
+├── hooks/, lib/, services/, stores/    # progress (SSE), upload helpers, state
+├── tests/                              # Jest (api, components, flare2adoc, integration), e2e (Playwright)
+├── CLAUDE.md                           # Claude Code guidance
+└── README.md                           # This file
 ```
 
 ### Development Scripts
@@ -1577,8 +1509,6 @@ npm install
 | Simple HTML | 50KB | <100ms | ~30MB | Basic HTML conversion |
 | Complex Word Doc | 5MB | ~2s | ~150MB | With image extraction |
 | MadCap to Markdown | 20MB | ~8s | ~400MB | Full project processing |
-| MadCap to Zendesk | 5MB | ~3s | ~200MB | With variable resolution |
-| Zendesk Folder | 100 files | ~45s | ~300MB | Includes condition filtering |
 
 ---
 
@@ -1622,7 +1552,6 @@ We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.
 ### Areas for Contribution
 - **Additional input formats**: PDF, RTF, EPUB support
 - **Enhanced MadCap features**: Advanced condition processing, topic templates
-- **Zendesk improvements**: Additional Help Center themes, custom CSS generators
 - **Performance optimizations**: Caching strategies, parallel processing
 - **Variable resolution**: Support for additional MadCap variable types
 - **Test coverage**: Unit tests, integration tests, end-to-end scenarios

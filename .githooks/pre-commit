@@ -1,0 +1,13 @@
+#!/bin/sh
+# Counts the build number in package.json up by one for every commit
+# (shown in the app as v<version>+<build>). Activated by `npm install`
+# (script "prepare": git config core.hooksPath .githooks).
+node -e '
+const fs = require("fs");
+const text = fs.readFileSync("package.json", "utf8");
+const next = (JSON.parse(text).build || 0) + 1;
+const out = /"build":\s*\d+/.test(text)
+  ? text.replace(/"build":\s*\d+/, `"build": ${next}`)
+  : text.replace(/("version":\s*"[^"]*",)/, `$1\n  "build": ${next},`);
+fs.writeFileSync("package.json", out);
+' && git add package.json

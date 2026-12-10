@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CatapultToc Version="1">
+  <TocEntry Title="[%=System.LinkedTitle%]" Link="/Content/Planning/CreateActivity.htm">
+    <TocEntry Title="[%=System.LinkedTitle%]" Link="/Content/Planning/Other.htm" />
+  </TocEntry>
+</CatapultToc>

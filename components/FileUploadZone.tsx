@@ -8,7 +8,18 @@ import { cn } from '@/lib/utils'
 import { Upload, FolderOpen, FileText, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useNotificationStore } from '@/stores/useNotificationStore'
-import { processDraggedItems, supportsFolderDragAndDrop } from '@/lib/folder-utils'
+import { processDraggedItems, supportsFolderDragAndDrop, relativePathOf } from '@/lib/folder-utils'
+
+const fromFolder = (list: File[]) => list.some((f) => relativePathOf(f).includes('/'))
+
+/**
+ * Loose files add up; a folder (a project) is never mixed with anything else:
+ * when the old or the new selection comes from a folder, the new one replaces the old one.
+ */
+export function mergeSelection(current: File[], incoming: File[]): File[] {
+  if (current.length === 0 || fromFolder(current) || fromFolder(incoming)) return incoming
+  return [...current, ...incoming]
+}
 
 interface FileUploadZoneProps {
   title: string
@@ -21,6 +32,11 @@ interface FileUploadZoneProps {
   className?: string
   disabled?: boolean
   hint?: string
+  /**
+   * Called when a folder is dropped on a single-file zone. Receives all files of the
+   * folder (with relative paths), e.g. to hand them over to the batch conversion.
+   */
+  onFolderDrop?: (files: File[]) => void
 }
 
 export function FileUploadZone({
@@ -33,7 +49,8 @@ export function FileUploadZone({
   isFolder = false,
   className,
   disabled = false,
-  hint
+  hint,
+  onFolderDrop
 }: FileUploadZoneProps) {
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessingFolder, setIsProcessingFolder] = useState(false)
@@ -82,7 +99,24 @@ export function FileUploadZone({
           duration: 3000,
         })
 
-        const result = await processDraggedItems(items, accept)
+        // Folder zones take the whole folder (images, variables, snippets, TOCs and styles
+        // are needed for the conversion), like a folder chosen with the Browse button.
+        // A single-file zone hands a dropped folder over to onFolderDrop.
+        const takesFolder = isFolder || (!multiple && !!onFolderDrop)
+        const result = await processDraggedItems(items, takesFolder ? undefined : accept)
+
+        if (!isFolder && !multiple) {
+          if (onFolderDrop && result.files.length > 0) {
+            onFolderDrop(result.files)
+            return
+          }
+          addNotification({
+            type: 'warning',
+            title: 'Folder dropped',
+            message: 'Folders can only be converted in the Batch Conversion tab.',
+          })
+          return
+        }
         
         if (result.errors.length > 0) {
           console.warn('Folder processing errors:', result.errors)
@@ -106,11 +140,11 @@ export function FileUploadZone({
         }
 
         if (multiple) {
-          onFilesChange([...files, ...result.files])
+          onFilesChange(mergeSelection(files, result.files))
           addNotification({
             type: 'success',
             title: 'Folder processed',
-            message: `Added ${result.files.length} files from folder.`,
+            message: `${result.files.length} files from the folder are ready (replacing the previous selection).`,
           })
         } else {
           onFilesChange([result.files[0]])
@@ -199,7 +233,7 @@ export function FileUploadZone({
         
         // Continue with only valid files
         if (multiple) {
-          onFilesChange([...files, ...validFiles])
+          onFilesChange(mergeSelection(files, validFiles))
           addNotification({
             type: 'success',
             title: 'Valid files added',
@@ -218,7 +252,7 @@ export function FileUploadZone({
     }
 
     if (multiple) {
-      onFilesChange([...files, ...droppedFiles])
+      onFilesChange(mergeSelection(files, droppedFiles))
       addNotification({
         type: 'success',
         title: 'Files added',
@@ -232,7 +266,7 @@ export function FileUploadZone({
         message: `${droppedFiles[0].name} is ready for conversion.`,
       })
     }
-  }, [isFolder, multiple, accept, files, onFilesChange, addNotification, isProcessingFolder])
+  }, [isFolder, multiple, accept, files, onFilesChange, addNotification, isProcessingFolder, onFolderDrop])
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = e.target.files
@@ -243,7 +277,7 @@ export function FileUploadZone({
     const fileArray = Array.from(selectedFiles)
     
     if (multiple) {
-      onFilesChange([...files, ...fileArray])
+      onFilesChange(mergeSelection(files, fileArray))
       addNotification({
         type: 'success',
         title: isFolder ? 'Folder loaded' : 'Files added',
