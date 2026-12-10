@@ -1,7 +1,7 @@
 {
   "name": "madcap-converter",
   "version": "1.2.0",
-  "build": 31,
+  "build": 32,
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
@@ -18,9 +18,7 @@
     "test:coverage": "jest --coverage",
     "test:api": "jest --testPathPattern=tests/api",
     "test:components": "jest --testPathPattern=tests/components --testEnvironment=jsdom",
-    "test:integration": "jest --testPathPattern=tests/integration",
-    "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:integration": "jest --testPathPattern=tests/integration"
   },
   "keywords": [],
   "author": "",
@@ -63,7 +61,6 @@
   },
   "devDependencies": {
     "@jest/globals": "^29.7.0",
-    "@playwright/test": "^1.40.0",
     "@testing-library/jest-dom": "^6.1.5",
     "@testing-library/react": "^14.1.2",
     "@testing-library/user-event": "^14.5.1",

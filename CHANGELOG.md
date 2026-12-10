@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
+### Removed
+- Unused code and tests: placeholder pages `app/simple` and `app/test`, `/api/debug-flvar` with
+  `flvar-parser.ts`, `/api/analyze-conditions` and `/api/formats` (the web app no longer calls them),
+  `components/ui/textarea.tsx`, unused test fixtures and helpers, the Playwright tests from August 2025
+  (`tests/e2e`, `playwright.config.ts`, `npm run test:e2e`).
+
 ### Changed
 - **Bilingual web app (German / English)**: follows the browser / operating system language; a DE | EN switch
   in the header keeps the choice (`lib/i18n.ts`, German texts in `lib/i18n-de.ts`).
