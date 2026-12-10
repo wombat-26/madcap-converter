@@ -13,7 +13,8 @@ const nextConfig = {
     ignoreDuringBuilds: true,
   },
   env: {
-    NEXT_PUBLIC_APP_VERSION: process.env.NEXT_PUBLIC_APP_VERSION || pkg.version,
+    // version plus build number (counted up by .githooks/pre-commit), e.g. 1.2.0+57
+    NEXT_PUBLIC_APP_VERSION: process.env.NEXT_PUBLIC_APP_VERSION || (pkg.build ? `${pkg.version}+${pkg.build}` : pkg.version),
   },
   // Server-side rendering for API routes
   images: {

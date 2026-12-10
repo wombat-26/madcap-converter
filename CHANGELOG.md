@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Condition analysis in the browser**: the condition dialog no longer calls `/api/analyze-conditions`
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
+### Changed
+- The "early prototype / Windows paths" notice is gone; the header shows the version with a build number
+  (`v1.2.0+16`). `.githooks/pre-commit` counts `build` in package.json up with every commit (activated by
+  `npm install` via the `prepare` script).
+- CI (`.github/workflows/cross-platform.yml`): tests and conversion on Linux, Windows and macOS.
+
 ### Fixed
 - Name of the batch ZIP follows the selection (until a name is typed): the Word document's name, the Flare
   project folder (`<folder>-converted`), or `converted-word-documents`.
