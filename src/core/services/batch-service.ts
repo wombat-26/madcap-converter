@@ -97,7 +97,7 @@ export class BatchService {
     };
     for (const { path, skipped } of walk(inputDir)) {
       if (skipped) {
-        a.excludedDirectories.push(relative(inputDir, path));
+        a.excludedDirectories.push(relative(inputDir, path).split(sep).join('/'));
         continue;
       }
       a.totalFiles++;
@@ -105,7 +105,7 @@ export class BatchService {
       if (ext === '.htm' || ext === '.html') a.contentFiles++;
       else if (ext === '.flsnp') {
         a.snippetFiles++;
-        a.foundSnippets.push(relative(inputDir, path));
+        a.foundSnippets.push(relative(inputDir, path).split(sep).join('/'));
       } else if (IMAGE_EXT.has(ext)) a.imageFiles++;
       else if (ext !== '.docx' && !ext.startsWith('.fl')) a.otherFiles++;
     }
