@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { HelpDialog } from '@/components/HelpDialog'
 import { 
   FileText, 
   Settings, 
@@ -603,7 +604,10 @@ export default function MadCapConverterWebUI() {
                 v{appVersion}
               </span>
             </div>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              <HelpDialog />
+              <ThemeToggle />
+            </div>
           </div>
           <p className="text-muted-foreground text-lg">
             Convert MadCap Flare files to multiple formats with advanced processing
