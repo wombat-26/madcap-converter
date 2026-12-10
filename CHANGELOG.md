@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
 ### Changed
+- Circled **?** in the header opens an English quick guide with the motivation for the app.
 - The "early prototype / Windows paths" notice is gone; the header shows the version with a build number
   (`v1.2.0+16`). `.githooks/pre-commit` counts `build` in package.json up with every commit (activated by
   `npm install` via the `prepare` script).
