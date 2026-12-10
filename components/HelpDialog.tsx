@@ -2,16 +2,19 @@
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { useLanguageStore, useT } from '@/lib/i18n'
 
 /** Circled question mark in the header: why this app exists and how to use it. */
 export function HelpDialog() {
+  const t = useT()
+  const language = useLanguageStore((s) => s.language)
   return (
     <Dialog>
       <DialogTrigger asChild>
         <button
           type="button"
-          aria-label="Help: quick guide"
-          title="Quick guide"
+          aria-label={t('Help: quick guide')}
+          title={t('Quick guide')}
           className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-primary text-lg font-bold leading-none text-primary transition-colors hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           ?
@@ -19,10 +22,18 @@ export function HelpDialog() {
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Quick guide</DialogTitle>
-          <DialogDescription>Convert MadCap Flare projects and Word documents to AsciiDoc or Writerside Markdown.</DialogDescription>
+          <DialogTitle>{t('Quick guide')}</DialogTitle>
+          <DialogDescription>{t('Convert MadCap Flare projects and Word documents to AsciiDoc or Writerside Markdown.')}</DialogDescription>
         </DialogHeader>
-        <ScrollArea className="max-h-[70vh] pr-4">
+        <ScrollArea className="max-h-[70vh] pr-4">{language === 'de' ? <HelpGerman /> : <HelpEnglish />}</ScrollArea>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function HelpEnglish() {
+  return (
+
           <div className="space-y-5 text-sm leading-relaxed">
             <section className="space-y-2">
               <h3 className="text-base font-semibold">Why this app?</h3>
@@ -90,8 +101,79 @@ export function HelpDialog() {
               </ul>
             </section>
           </div>
-        </ScrollArea>
-      </DialogContent>
-    </Dialog>
+  )
+}
+
+function HelpGerman() {
+  return (
+          <div className="space-y-5 text-sm leading-relaxed">
+            <section className="space-y-2">
+              <h3 className="text-base font-semibold">Wozu diese App?</h3>
+              <p>
+                Viele Teams haben noch ältere MadCap-Flare-Projekte: HTML-Topics voller Glossareinträge, Textvariablen,
+                Snippets, Bedingungen und Querverweise. Allgemeine Konverter wie Pandoc sehen nur einfaches HTML und
+                scheitern genau an diesen Flare-Funktionen: Variablen, Glossarbegriffe und bedingter Text gehen verloren
+                oder enden als kaputtes Markup.
+              </p>
+              <p>
+                Ohne Flare-Lizenz ist es noch schwieriger: Weiterverwenden lässt sich nur die veröffentlichte Ausgabe, in
+                der jede Variable schon durch ihren Wert ersetzt und die Single-Source-Struktur verloren ist. Diese App
+                liest stattdessen die Flare-<em>Quellen</em> und erhält diese Struktur: Variablen bleiben Variablen,
+                Snippets werden aufgelöst, Bedingungen lassen sich filtern, aus den Inhaltsverzeichnissen werden Bücher
+                bzw. Instanzen.
+              </p>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-base font-semibold">Schnellstart</h3>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>
+                  <strong>Ausgabeformat wählen:</strong> AsciiDoc (Topics, <code>book-*.adoc</code> pro Inhaltsverzeichnis,{' '}
+                  <code>_variables.adoc</code>) oder Writerside Markdown (ein Hilfemodul mit <code>topics/</code>,{' '}
+                  <code>images/</code>, <code>v.list</code> und einer <code>.tree</code> pro Inhaltsverzeichnis).
+                </li>
+                <li>
+                  <strong>Batch-Konvertierung</strong> (empfohlen): den <em>ganzen</em> Flare-Projektordner ablegen oder
+                  auswählen, also den Ordner mit <code>Content</code> und <code>Project</code>. Nur dann werden Variablen,
+                  Inhaltsverzeichnisse, Glossare und Bedingungen gefunden. Ausgabeordner und Backups werden automatisch
+                  übersprungen.
+                </li>
+                <li>
+                  <strong>Bedingungen:</strong> Verwendet das Projekt Bedingungen, listet ein Dialog sie auf. Wählen Sie die aus,
+                  die ausgeschlossen werden sollen (z. B. interne oder Nur-Druck-Inhalte).
+                </li>
+                <li>
+                  <strong>Konvertieren:</strong> Das Ergebnis wird als ZIP heruntergeladen, benannt nach Projekt bzw. Dokument.
+                </li>
+              </ol>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-base font-semibold">Weitere Eingaben</h3>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>
+                  <strong>Einzeldatei:</strong> ein Topic (<code>.htm</code>) oder ein Word-Dokument. Ohne das Projekt lassen
+                  sich Variablen nicht auflösen.
+                </li>
+                <li>
+                  <strong>Word (.docx):</strong> Jedes Kapitel wird ein Topic mit Inhaltsverzeichnis. API-Aufrufe, URLs und
+                  JSON in normalen Absätzen werden Codeblöcke, <code>{'{{ Platzhalter }}'}</code> werden Variablen.
+                </li>
+                <li>
+                  <strong>Texteingabe:</strong> HTML einfügen für einen schnellen Test.
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-base font-semibold">Gut zu wissen</h3>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>Bilder verlassen nie Ihren Browser: Hochgeladen wird nur der Text, die Bilder kommen lokal wieder ins ZIP.</li>
+                <li>Auch große Projekte funktionieren, solange ihr Text unter etwa 4 MB bleibt – das reicht für die meisten Projekte.</li>
+                <li>Funktioniert mit macOS-, Linux- und Windows-Pfaden.</li>
+                <li>Writerside: Bilder, die in der Flare-Quelle fehlen, werden zu Kommentaren statt zu kaputten Verweisen.</li>
+              </ul>
+            </section>
+          </div>
   )
 }

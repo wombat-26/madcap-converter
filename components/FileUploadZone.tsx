@@ -9,6 +9,7 @@ import { Upload, FolderOpen, FileText, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useNotificationStore } from '@/stores/useNotificationStore'
 import { processDraggedItems, supportsFolderDragAndDrop, relativePathOf } from '@/lib/folder-utils'
+import { t, useT } from '@/lib/i18n'
 
 const fromFolder = (list: File[]) => list.some((f) => relativePathOf(f).includes('/'))
 
@@ -55,6 +56,7 @@ export function FileUploadZone({
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessingFolder, setIsProcessingFolder] = useState(false)
   const { addNotification } = useNotificationStore()
+  const tr = useT()
 
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -94,8 +96,8 @@ export function FileUploadZone({
       try {
         addNotification({
           type: 'info',
-          title: 'Processing folder',
-          message: 'Analyzing folder contents...',
+          title: t('Processing folder'),
+          message: t('Analyzing folder contents...'),
           duration: 3000,
         })
 
@@ -112,8 +114,8 @@ export function FileUploadZone({
           }
           addNotification({
             type: 'warning',
-            title: 'Folder dropped',
-            message: 'Folders can only be converted in the Batch Conversion tab.',
+            title: t('Folder dropped'),
+            message: t('Folders can only be converted in the Batch Conversion tab.'),
           })
           return
         }
@@ -125,8 +127,8 @@ export function FileUploadZone({
         if (result.files.length === 0) {
           addNotification({
             type: 'warning',
-            title: 'No valid files found',
-            message: 'The folder does not contain any supported files.',
+            title: t('No valid files found'),
+            message: t('The folder does not contain any supported files.'),
           })
           return
         }
@@ -134,8 +136,8 @@ export function FileUploadZone({
         if (result.invalidFiles.length > 0) {
           addNotification({
             type: 'warning',
-            title: 'Some files skipped',
-            message: `Skipped ${result.invalidFiles.length} unsupported files. Processing ${result.validCount} valid files.`,
+            title: t('Some files skipped'),
+            message: t('Skipped {skipped} unsupported files. Processing {count} valid files.', { skipped: result.invalidFiles.length, count: result.validCount }),
           })
         }
 
@@ -143,15 +145,15 @@ export function FileUploadZone({
           onFilesChange(mergeSelection(files, result.files))
           addNotification({
             type: 'success',
-            title: 'Folder processed',
-            message: `${result.files.length} files from the folder are ready (replacing the previous selection).`,
+            title: t('Folder processed'),
+            message: t('{count} files from the folder are ready (replacing the previous selection).', { count: result.files.length }),
           })
         } else {
           onFilesChange([result.files[0]])
           addNotification({
             type: 'success',
-            title: 'File ready',
-            message: `${result.files[0].name} is ready for conversion.`,
+            title: t('File ready'),
+            message: t('{name} is ready for conversion.', { name: result.files[0].name }),
           })
         }
         
@@ -160,8 +162,8 @@ export function FileUploadZone({
         console.error('Folder processing failed:', error)
         addNotification({
           type: 'error',
-          title: 'Folder processing failed',
-          message: 'Failed to process the dropped folder. Please try selecting files manually.',
+          title: t('Folder processing failed'),
+          message: t('Failed to process the dropped folder. Please try selecting files manually.'),
         })
         return
       } finally {
@@ -174,8 +176,8 @@ export function FileUploadZone({
       // Folder was dropped but browser doesn't support folder drops
       addNotification({
         type: 'warning',
-        title: 'Folder drag not supported',
-        message: 'Please use the "Browse" button to select a folder instead of dragging it.',
+        title: t('Folder drag not supported'),
+        message: t('Please use the "Browse" button to select a folder instead of dragging it.'),
         duration: 8000,
       })
       return
@@ -188,8 +190,8 @@ export function FileUploadZone({
     if (!multiple && droppedFiles.length > 1) {
       addNotification({
         type: 'warning',
-        title: 'Multiple files not allowed',
-        message: 'Please select only one file.',
+        title: t('Multiple files not allowed'),
+        message: t('Please select only one file.'),
       })
       return
     }
@@ -216,8 +218,8 @@ export function FileUploadZone({
       if (invalidFiles.length > 0) {
         addNotification({
           type: 'warning',
-          title: 'Some files skipped',
-          message: `Skipped unsupported files: ${invalidFiles.map(f => f.name).join(', ')}. Only supported files will be processed.`,
+          title: t('Some files skipped'),
+          message: t('Skipped unsupported files: {names}. Only supported files will be processed.', { names: invalidFiles.map(f => f.name).join(', ') }),
         })
         
         // Filter out invalid files but continue with valid ones
@@ -225,8 +227,8 @@ export function FileUploadZone({
         if (validFiles.length === 0) {
           addNotification({
             type: 'error',
-            title: 'No valid files',
-            message: 'No supported files found in the selection.',
+            title: t('No valid files'),
+            message: t('No supported files found in the selection.'),
           })
           return
         }
@@ -236,15 +238,15 @@ export function FileUploadZone({
           onFilesChange(mergeSelection(files, validFiles))
           addNotification({
             type: 'success',
-            title: 'Valid files added',
-            message: `Added ${validFiles.length} valid file(s) for conversion.`,
+            title: t('Valid files added'),
+            message: t('Added {count} valid file(s) for conversion.', { count: validFiles.length }),
           })
         } else {
           onFilesChange([validFiles[0]])
           addNotification({
             type: 'success',
-            title: 'File ready',
-            message: `${validFiles[0].name} is ready for conversion.`,
+            title: t('File ready'),
+            message: t('{name} is ready for conversion.', { name: validFiles[0].name }),
           })
         }
         return
@@ -255,15 +257,15 @@ export function FileUploadZone({
       onFilesChange(mergeSelection(files, droppedFiles))
       addNotification({
         type: 'success',
-        title: 'Files added',
-        message: `Added ${droppedFiles.length} file(s) for conversion.`,
+        title: t('Files added'),
+        message: t('Added {count} file(s) for conversion.', { count: droppedFiles.length }),
       })
     } else {
       onFilesChange([droppedFiles[0]])
       addNotification({
         type: 'success',
-        title: 'File ready',
-        message: `${droppedFiles[0].name} is ready for conversion.`,
+        title: t('File ready'),
+        message: t('{name} is ready for conversion.', { name: droppedFiles[0].name }),
       })
     }
   }, [isFolder, multiple, accept, files, onFilesChange, addNotification, isProcessingFolder, onFolderDrop])
@@ -280,17 +282,17 @@ export function FileUploadZone({
       onFilesChange(mergeSelection(files, fileArray))
       addNotification({
         type: 'success',
-        title: isFolder ? 'Folder loaded' : 'Files added',
+        title: isFolder ? t('Folder loaded') : t('Files added'),
         message: isFolder 
-          ? `Successfully loaded folder with ${fileArray.length} files.`
-          : `Added ${fileArray.length} file(s) for conversion.`,
+          ? t('Successfully loaded folder with {count} files.', { count: fileArray.length })
+          : t('Added {count} file(s) for conversion.', { count: fileArray.length }),
       })
     } else {
       onFilesChange([fileArray[0]])
       addNotification({
         type: 'success',
-        title: 'File ready',
-        message: `${fileArray[0].name} is ready for conversion.`,
+        title: t('File ready'),
+        message: t('{name} is ready for conversion.', { name: fileArray[0].name }),
       })
     }
 
@@ -339,12 +341,12 @@ export function FileUploadZone({
           <Label htmlFor={`file-input-${title.replace(/\s+/g, '-')}`} className="cursor-pointer">
             <p className="text-sm text-muted-foreground mb-2">
               {isProcessingFolder 
-                ? "Processing folder contents..."
+                ? tr('Processing folder contents...')
                 : isFolder 
-                  ? "Drag and drop a folder here, or click to browse"
+                  ? tr('Drag and drop a folder here, or click to browse')
                   : multiple
-                    ? "Drag and drop files here, or click to browse"
-                    : "Drag and drop a file here, or click to browse"
+                    ? tr('Drag and drop files here, or click to browse')
+                    : tr('Drag and drop a file here, or click to browse')
               }
             </p>
             {hint && !isProcessingFolder && (
@@ -368,7 +370,9 @@ export function FileUploadZone({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">
-                {files.length} file{files.length !== 1 ? 's' : ''} selected ({totalSizeMB} MB)
+                {files.length === 1
+                  ? tr('1 file selected ({size} MB)', { size: totalSizeMB })
+                  : tr('{count} files selected ({size} MB)', { count: files.length, size: totalSizeMB })}
               </p>
               <Button
                 variant="ghost"
@@ -376,7 +380,7 @@ export function FileUploadZone({
                 onClick={clearAll}
                 className="text-destructive hover:text-destructive"
               >
-                Clear all
+                {tr('Clear all')}
               </Button>
             </div>
             

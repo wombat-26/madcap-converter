@@ -25,6 +25,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useProgressStream, ConnectionStatus } from '@/hooks/useProgressStream'
 import { useConversionStore } from '@/stores/useConversionStore'
+import { useT } from '@/lib/i18n'
 
 export type ProgressMode = 'compact' | 'detailed' | 'minimal'
 
@@ -51,6 +52,7 @@ export function ProgressTracker({
   onComplete,
   onError
 }: ProgressTrackerProps) {
+  const t = useT()
   const [isMinimized, setIsMinimized] = useState(false)
   const [startTime, setStartTime] = useState<number | null>(null)
   const [elapsedTime, setElapsedTime] = useState(0)
@@ -176,15 +178,15 @@ export function ProgressTracker({
   const getConnectionStatusText = (status: ConnectionStatus) => {
     switch (status) {
       case 'connected':
-        return 'Connected'
+        return t('Connected')
       case 'connecting':
-        return 'Connecting...'
+        return t('Connecting...')
       case 'reconnecting':
-        return `Reconnecting (${reconnectAttempt}/${maxReconnectAttempts})...`
+        return t('Reconnecting ({attempt}/{max})...', { attempt: reconnectAttempt, max: maxReconnectAttempts })
       case 'error':
-        return 'Connection failed'
+        return t('Connection failed')
       default:
-        return 'Disconnected'
+        return t('Disconnected')
     }
   }
 
@@ -222,7 +224,7 @@ export function ProgressTracker({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 animate-pulse text-primary" />
-                <span className="font-medium">Converting...</span>
+                <span className="font-medium">{t('Converting...')}</span>
                 {showConnectionStatus && (
                   <div className="flex items-center gap-1">
                     {getConnectionStatusIcon(connectionStatus)}
@@ -230,14 +232,14 @@ export function ProgressTracker({
                 )}
               </div>
               <Badge variant="outline">
-                {completedFiles}/{totalFiles} files
+                {t('{done}/{total} files', { done: completedFiles, total: totalFiles })}
               </Badge>
             </div>
             
             <Progress value={uploadProgress} className="h-3" />
             
             <div className="flex items-center justify-between text-sm text-muted-foreground">
-              <span>{Math.round(uploadProgress)}% complete</span>
+              <span>{t('{percent}% complete', { percent: Math.round(uploadProgress) })}</span>
               {elapsedTime > 0 && (
                 <span>⏱️ {formatTime(elapsedTime)}</span>
               )}
@@ -245,7 +247,7 @@ export function ProgressTracker({
             
             {currentFile && (
               <div className="text-sm">
-                <span className="text-muted-foreground">Processing: </span>
+                <span className="text-muted-foreground">{t('Processing:')} </span>
                 <span className="font-medium">{currentFile}</span>
               </div>
             )}
@@ -263,15 +265,15 @@ export function ProgressTracker({
           <div>
             <CardTitle className="flex items-center gap-2">
               <Activity className="h-5 w-5 animate-pulse text-primary" />
-              Conversion Progress
+              {t('Conversion Progress')}
               {sessionId && (
                 <Badge variant="outline" className="text-xs">
-                  Session: {sessionId.slice(-8)}
+                  {t('Session:')} {sessionId.slice(-8)}
                 </Badge>
               )}
             </CardTitle>
             <CardDescription>
-              Converting {totalFiles} files to {useConversionStore.getState().format}
+              {t('Converting {count} files to {format}', { count: totalFiles, format: useConversionStore.getState().format })}
             </CardDescription>
           </div>
           
@@ -323,12 +325,12 @@ export function ProgressTracker({
               {getConnectionStatusIcon(connectionStatus)}
               <div className="flex-1">
                 <div className="text-sm font-medium">
-                  {connectionStatus === 'error' ? 'Connection Lost' : 'Connecting...'}
+                  {connectionStatus === 'error' ? t('Connection Lost') : t('Connecting...')}
                 </div>
                 <div className="text-xs opacity-80">
                   {connectionStatus === 'error' 
-                    ? 'Neither SSE nor polling can connect. Progress updates may be delayed.' 
-                    : 'Establishing connection for real-time updates...'}
+                    ? t('Neither SSE nor polling can connect. Progress updates may be delayed.')
+                    : t('Establishing connection for real-time updates...')}
                 </div>
               </div>
               {connectionStatus === 'error' && (
@@ -339,7 +341,7 @@ export function ProgressTracker({
                   className="h-8"
                 >
                   <RefreshCw className="h-3 w-3 mr-1" />
-                  Retry
+                  {t('Retry')}
                 </Button>
               )}
             </div>
@@ -348,7 +350,7 @@ export function ProgressTracker({
           {/* Overall Progress */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
-              <span>Overall Progress</span>
+              <span>{t('Overall Progress')}</span>
               <span className="font-medium">{Math.round(uploadProgress)}%</span>
             </div>
             <Progress value={uploadProgress} className="h-3" />
@@ -359,7 +361,7 @@ export function ProgressTracker({
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <FileText className="h-4 w-4" />
-                <span className="text-sm font-medium">Currently processing:</span>
+                <span className="text-sm font-medium">{t('Currently processing:')}</span>
               </div>
               <div className="bg-muted/50 p-2 rounded-md">
                 <span className="text-sm font-mono">{currentFile}</span>
@@ -372,19 +374,19 @@ export function ProgressTracker({
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="text-center">
                 <div className="text-2xl font-bold text-green-600">{completedFiles}</div>
-                <div className="text-xs text-muted-foreground">Completed</div>
+                <div className="text-xs text-muted-foreground">{t('Completed')}</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-yellow-600">{remainingFiles}</div>
-                <div className="text-xs text-muted-foreground">Remaining</div>
+                <div className="text-xs text-muted-foreground">{t('Remaining')}</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-red-600">{errorCount}</div>
-                <div className="text-xs text-muted-foreground">Errors</div>
+                <div className="text-xs text-muted-foreground">{t('Errors')}</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-blue-600">{warningCount}</div>
-                <div className="text-xs text-muted-foreground">Warnings</div>
+                <div className="text-xs text-muted-foreground">{t('Warnings')}</div>
               </div>
             </div>
           )}
@@ -395,13 +397,13 @@ export function ProgressTracker({
               {elapsedTime > 0 && (
                 <div className="flex items-center gap-1">
                   <Clock className="h-4 w-4" />
-                  <span>Elapsed: {formatTime(elapsedTime)}</span>
+                  <span>{t('Elapsed:')} {formatTime(elapsedTime)}</span>
                 </div>
               )}
               {estimatedTimeRemaining && (
                 <div className="flex items-center gap-1">
                   <Clock className="h-4 w-4" />
-                  <span>Est. remaining: {formatTime(estimatedTimeRemaining)}</span>
+                  <span>{t('Est. remaining:')} {formatTime(estimatedTimeRemaining)}</span>
                 </div>
               )}
             </div>
@@ -413,7 +415,7 @@ export function ProgressTracker({
               <Separator />
               <div className="flex items-center gap-2">
                 <HardDrive className="h-4 w-4" />
-                <span className="text-sm font-medium">File Status</span>
+                <span className="text-sm font-medium">{t('File Status')}</span>
               </div>
               
               <ScrollArea className="h-48 border rounded-md p-2">
@@ -471,7 +473,7 @@ export function ProgressTracker({
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <XCircle className="h-4 w-4 text-red-600" />
-                    <span className="text-sm font-medium text-red-700">Errors</span>
+                    <span className="text-sm font-medium text-red-700">{t('Errors')}</span>
                   </div>
                   <ScrollArea className="max-h-24 border border-red-200 rounded-md p-2 bg-red-50">
                     {errors.map((error, index) => (
@@ -487,7 +489,7 @@ export function ProgressTracker({
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-yellow-600" />
-                    <span className="text-sm font-medium text-yellow-700">Warnings</span>
+                    <span className="text-sm font-medium text-yellow-700">{t('Warnings')}</span>
                   </div>
                   <ScrollArea className="max-h-24 border border-yellow-200 rounded-md p-2 bg-yellow-50">
                     {warnings.map((warning, index) => (

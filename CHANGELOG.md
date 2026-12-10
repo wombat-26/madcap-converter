@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
 ### Changed
+- **Bilingual web app (German / English)**: follows the browser / operating system language; a DE | EN switch
+  in the header keeps the choice (`lib/i18n.ts`, German texts in `lib/i18n-de.ts`).
+- CI workflow `cross-platform.yml` removed again (the Windows check was a one-off; results in the history).
 - Circled **?** in the header opens an English quick guide with the motivation for the app.
 - The "early prototype / Windows paths" notice is gone; the header shows the version with a build number
   (`v1.2.0+16`). `.githooks/pre-commit` counts `build` in package.json up with every commit (activated by
