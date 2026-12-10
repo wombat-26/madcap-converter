@@ -52,6 +52,21 @@ function HelpEnglish() {
             </section>
 
             <section className="space-y-2">
+              <h3 className="text-base font-semibold">Why AsciiDoc or Writerside?</h3>
+              <ul className="list-disc space-y-1 pl-5">
+                <li><strong>Docs-as-code:</strong> plain text in Git – branches, pull requests with review, full history, docs next to the code.</li>
+                <li><strong>Checked in CI:</strong> every commit is built and validated (links, images, syntax).</li>
+                <li><strong>Single-sourcing kept:</strong> variables, reuse, conditional content and TOCs.</li>
+                <li><strong>Open formats</strong> that stay readable without the original tool; developers can contribute without a licence.</li>
+              </ul>
+              <p>
+                AsciiDoc suits tool independence, PDF and books; Writerside suits teams in JetBrains IDEs that want a
+                ready-made online help. The standalone Writerside IDE was discontinued in 2025; Writerside continues as a
+                free plugin.
+              </p>
+            </section>
+
+            <section className="space-y-2">
               <h3 className="text-base font-semibold">Quick start</h3>
               <ol className="list-decimal space-y-1 pl-5">
                 <li>
@@ -138,6 +153,21 @@ function HelpGerman() {
                 liest stattdessen die Flare-<em>Quellen</em> und erhält diese Struktur: Variablen bleiben Variablen,
                 Snippets werden aufgelöst, Bedingungen lassen sich filtern, aus den Inhaltsverzeichnissen werden Bücher
                 bzw. Instanzen.
+              </p>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-base font-semibold">Warum AsciiDoc oder Writerside?</h3>
+              <ul className="list-disc space-y-1 pl-5">
+                <li><strong>Docs-as-Code:</strong> Text in Git – Branches, Pull Requests mit Review, vollständige Historie, Doku neben dem Code.</li>
+                <li><strong>Geprüft in der CI:</strong> Jeder Commit wird gebaut und geprüft (Links, Bilder, Syntax).</li>
+                <li><strong>Single-Sourcing bleibt:</strong> Variablen, Wiederverwendung, bedingte Inhalte und Inhaltsverzeichnisse.</li>
+                <li><strong>Offene Formate,</strong> die auch ohne das Ursprungswerkzeug lesbar bleiben; Entwickler können ohne Lizenz mitschreiben.</li>
+              </ul>
+              <p>
+                AsciiDoc passt für Werkzeugunabhängigkeit, PDF und Bücher; Writerside für Teams in JetBrains-IDEs, die eine
+                fertige Online-Hilfe wollen. Die eigenständige Writerside-IDE wurde 2025 eingestellt; Writerside lebt als
+                kostenloses Plugin weiter.
               </p>
             </section>
 
