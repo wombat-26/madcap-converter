@@ -13,7 +13,7 @@ import { basename, dirname, extname, resolve } from 'path';
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
-import { conditionList, conditionSet, isContentExcluded } from './conditions';
+import { conditionList, conditionSet, isContentExcluded, isContentExcludedByRule, isEmptyRule, mergeRules, parseConditionExpression, ruleFromLists } from './conditions';
 import { decodeText, fsPath, isEl, isExternalUrl, isText, nfc, rawText, safeDecodeUri } from './util';
 
 export interface LoadOptions {
@@ -21,6 +21,10 @@ export interface LoadOptions {
   excludeConditions?: string[];
   /** Condition tags to include: they override exclusions; without exclusions every other tag is excluded. */
   includeConditions?: string[];
+  /** A Flare condition expression (a target's ConditionTagExpression); applies on top of the lists. */
+  conditionExpression?: string;
+  /** Tags defined in the project's tag sets; other tags on content are ignored, as in Flare. */
+  knownConditions?: string[];
   warn?: (msg: string) => void;
 }
 
@@ -87,11 +91,29 @@ export function isExcludedBy(value: string | undefined, exclude: Set<string>, in
   return isContentExcluded(conditionList(value), exclude, include);
 }
 
+export interface ConditionOptions {
+  excludeConditions?: string[];
+  includeConditions?: string[];
+  conditionExpression?: string;
+  /** Tags defined in the project's tag sets (loadConditionTags); undefined → every tag counts. */
+  knownConditions?: string[];
+}
+
 /** Condition test for a run: true when content with this madcap:conditions value is dropped. */
-export function conditionFilter(opts: { excludeConditions?: string[]; includeConditions?: string[] }): (value: string | undefined) => boolean {
-  const exclude = conditionSet(opts.excludeConditions);
-  const include = conditionSet(opts.includeConditions);
-  return (value) => isExcludedBy(value, exclude, include);
+export function conditionFilter(opts: ConditionOptions): (value: string | undefined) => boolean {
+  const parsed = parseConditionExpression(opts.conditionExpression);
+  const rule = mergeRules(ruleFromLists(opts.excludeConditions, opts.includeConditions), parsed.rule);
+  if (isEmptyRule(rule)) return () => false;
+  // Flare ignores tags that no tag set defines; tags the user or the target names still count
+  const known = opts.knownConditions?.length
+    ? conditionSet([...opts.knownConditions, ...(opts.excludeConditions ?? []), ...(opts.includeConditions ?? []), ...parsed.include, ...parsed.exclude])
+    : undefined;
+  return (value) => isContentExcludedByRule(conditionList(value).filter((t) => !known || known.has(t)), rule);
+}
+
+/** Whether any condition setting is active. */
+export function hasConditions(opts: ConditionOptions): boolean {
+  return !!(opts.excludeConditions?.length || opts.includeConditions?.length || opts.conditionExpression?.trim());
 }
 
 export function loadDoc(path: string, opts: LoadOptions = {}, stack: string[] = []): LoadedDoc {
@@ -102,7 +124,7 @@ export function loadDoc(path: string, opts: LoadOptions = {}, stack: string[] = 
 export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stack: string[] = []): LoadedDoc {
   const warn = opts.warn ?? (() => {});
   const dropped = conditionFilter(opts);
-  const filtering = !!(opts.excludeConditions?.length || opts.includeConditions?.length);
+  const filtering = hasConditions(opts);
   const $ = parseHtml(html);
   const all = $('*').toArray() as Element[];
   const htmlEl = all.find((e) => e.tagName === 'html');

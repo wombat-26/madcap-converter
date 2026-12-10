@@ -57,6 +57,10 @@ export interface WritersideEnv {
   excludeConditions?: string[];
   /** Condition tags to include (Flare rules, see conditions.ts). */
   includeConditions?: string[];
+  /** Flare condition expression of a target (see conditions.ts). */
+  conditionExpression?: string;
+  /** Tags defined in the project's tag sets; other tags are ignored (set from the project when converting one). */
+  knownConditions?: string[];
   /** Dropdowns become collapsible chapters (default true). */
   collapsible?: boolean;
 }

@@ -134,7 +134,10 @@ export function loadProject(pathInside: string): FlareProject {
   const content = join(root, 'Content');
   const tocDir = join(root, 'Project', 'TOCs');
   const tocs = existsSync(tocDir)
-    ? readdirSync(tocDir).filter((f) => f.toLowerCase().endsWith('.fltoc')).map((f) => join(tocDir, f))
+    ? readdirSync(tocDir)
+        .filter((f) => f.toLowerCase().endsWith('.fltoc'))
+        .sort((a, b) => a.localeCompare(b))
+        .map((f) => join(tocDir, f))
     : [];
   return {
     root: nfc(root),
@@ -343,4 +346,39 @@ export function selectTocs(project: FlareProject, only?: string[]): string[] {
   if (!only) return project.tocs;
   const wanted = new Set(only.map(nfc));
   return project.tocs.filter((t) => wanted.has(nfc(t)));
+}
+
+/**
+ * The project's primary TOC (Project Properties > Defaults > Primary TOC), stored in the .flprj
+ * as MasterToc="/Project/TOCs/…". Undefined when none is set or the file does not exist.
+ */
+export function projectPrimaryToc(root: string): string | undefined {
+  try {
+    const prj = readdirSync(root).find((e) => e.toLowerCase().endsWith('.flprj'));
+    if (!prj) return undefined;
+    const m = decodeText(readFileSync(join(root, prj))).match(/\b(?:MasterToc|PrimaryToc)="([^"]+)"/);
+    if (!m) return undefined;
+    const abs = nfc(join(root, safeDecodeUri(m[1]).replace(/\\/g, '/').replace(/^\/+/, '')));
+    return existsSync(abs) ? abs : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * All condition tags defined in the project's tag sets (Project/ConditionTagSets/*.flcts) as
+ * "Set.Tag". Flare ignores tags on content that no tag set defines. Undefined when the project has
+ * no tag sets (e.g. only Content was uploaded): then every tag counts.
+ */
+export function loadConditionTags(root: string): string[] | undefined {
+  const dir = join(root, 'Project', 'ConditionTagSets');
+  if (!existsSync(dir)) return undefined;
+  const out: string[] = [];
+  for (const f of readdirSync(dir)) {
+    if (extname(f).toLowerCase() !== '.flcts') continue;
+    const set = basename(f, extname(f));
+    const xml = decodeText(readFileSync(join(dir, f)));
+    for (const m of xml.matchAll(/<ConditionTag\b[^>]*?\bName="([^"]*)"/g)) out.push(`${set}.${m[1]}`);
+  }
+  return out.length ? out : undefined;
 }

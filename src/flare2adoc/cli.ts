@@ -31,6 +31,7 @@ import {
   loadProject,
   loadTargets,
 } from './index';
+import { targetToc } from './targets';
 import { validateFiles } from './validate';
 
 const args = process.argv.slice(2);
@@ -50,10 +51,11 @@ if (flags.has('--list-targets') && pos.length >= 1) {
   const targets = loadTargets(project);
   if (!targets.length) console.log('no targets (Project/Targets/*.fltar)');
   for (const t of targets) {
-    const toc = t.masterToc ? relative(project.root, t.masterToc) : '(none)';
-    const expr = t.expression ? t.expression : '(no conditions)';
-    console.log(`${t.name}  [${t.type || '?'}]  TOC: ${toc}  conditions: ${expr}${t.variables.size ? `  variables: ${t.variables.size}` : ''}`);
-    t.warnings.forEach((w) => console.warn('warn:', w));
+    const { toc, note } = targetToc(t, project);
+    const tocText = toc ? relative(project.root, toc) + (t.masterToc ? '' : ' (fallback)') : '(none)';
+    const expr = t.expression ? t.expression + (t.advancedExpression ? ' (advanced)' : '') : '(no conditions)';
+    console.log(`${t.name}  [${t.type || '?'}]  TOC: ${tocText}  conditions: ${expr}${t.variables.size ? `  variable overrides: ${t.variables.size}` : ''}`);
+    [...t.warnings, ...(note ? [note] : [])].forEach((w) => console.warn('warn:', w));
   }
   process.exit(0);
 }
