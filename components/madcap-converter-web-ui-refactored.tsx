@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { HelpDialog } from '@/components/HelpDialog'
 import { 
   FileText, 
   Settings, 
@@ -48,7 +49,6 @@ export default function MadCapConverterWebUI() {
   const [outputNameEdited, setOutputNameEdited] = useState(false)
   const [supportsFileSystemAccess, setSupportsFileSystemAccess] = useState(false)
   const [selectedOutputDir, setSelectedOutputDir] = useState<FileSystemDirectoryHandle | null>(null)
-  const [showPrototypeNotice, setShowPrototypeNotice] = useState(true)
   
   // Zustand stores
   const {
@@ -98,21 +98,7 @@ export default function MadCapConverterWebUI() {
 
   useEffect(() => {
     setSupportsFileSystemAccess('showDirectoryPicker' in window)
-    try {
-      const dismissedVersion = localStorage.getItem('prototypeNoticeDismissedVersion')
-      const legacyDismissed = localStorage.getItem('prototypeNoticeDismissed')
-
-      if (dismissedVersion === appVersion) {
-        setShowPrototypeNotice(false)
-      } else if (!dismissedVersion && legacyDismissed === 'true') {
-        // Migrate legacy boolean dismissal to current version
-        localStorage.setItem('prototypeNoticeDismissedVersion', appVersion)
-        setShowPrototypeNotice(false)
-      } else {
-        setShowPrototypeNotice(true)
-      }
-    } catch {}
-  }, [appVersion])
+  }, [])
 
   const handleSelectOutputDirectory = async () => {
     if (!supportsFileSystemAccess) {
@@ -614,43 +600,21 @@ export default function MadCapConverterWebUI() {
               <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">
                 MadCap Converter
               </h1>
+              <span className="self-end mb-1 text-xs text-muted-foreground" title="Version (build)">
+                v{appVersion}
+              </span>
             </div>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              <HelpDialog />
+              <ThemeToggle />
+            </div>
           </div>
           <p className="text-muted-foreground text-lg">
-            Convert MadCap Flare files to multiple formats with advanced processing
+            Turn MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules – with variables, snippets, glossaries, conditions and TOCs kept intact
           </p>
         </header>
 
         <div className="space-y-6">
-          {/* Prototype platform support notice */}
-          {showPrototypeNotice && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-md border border-yellow-300 bg-yellow-50 p-3 text-yellow-900 shadow-sm"
-            >
-              <AlertTriangle className="h-5 w-5 mt-0.5 text-yellow-600" aria-hidden="true" />
-              <div className="text-sm">
-                <strong>Early prototype:</strong> Only working and tested with macOS and Linux file paths. Windows paths are not yet supported/verified.
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="ml-auto h-6 px-2 text-yellow-800 hover:text-yellow-900 hover:bg-yellow-100"
-                aria-label="Dismiss notice"
-                onClick={() => {
-                  setShowPrototypeNotice(false)
-                  try {
-                    localStorage.setItem('prototypeNoticeDismissedVersion', appVersion)
-                    localStorage.removeItem('prototypeNoticeDismissed')
-                  } catch {}
-                }}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-
           <Card>
             <CardHeader>
               <CardTitle>Output Format</CardTitle>
