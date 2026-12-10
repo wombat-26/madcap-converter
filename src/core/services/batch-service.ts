@@ -14,6 +14,10 @@ export interface BatchConversionOptions extends Partial<ConversionOptions> {
   preserveStructure?: boolean;
   copyImages?: boolean;
   renameFiles?: boolean;
+  /** Flare projects: one output folder per target (.fltar) with its conditions, TOC and variables. */
+  useTargets?: boolean;
+  /** With useTargets: only these targets (default: all). */
+  targetNames?: string[];
   includePatterns?: string[];
   excludePatterns?: string[];
   useTOCStructure?: boolean;
@@ -152,6 +156,7 @@ export class BatchService {
     const progress = this.progress(options);
     progress({ status: 'discovering', message: 'Analysing Flare project' });
     const glossary = options.asciidocOptions?.glossaryOptions ?? options.glossaryOptions;
+    if (options.useTargets) return this.flareTargetsToAdoc(inputDir, outputDir, options);
     const rep = convertProject(inputDir, outputDir, {
       excludeConditions: options.excludeConditions,
       includeConditions: options.includeConditions,
@@ -181,11 +186,85 @@ export class BatchService {
     };
   }
 
+  /** One run per Flare target; results of all targets in one report. */
+  private async flareTargetsToAdoc(inputDir: string, outputDir: string, options: BatchConversionOptions): Promise<BatchConversionResult> {
+    const { convertProjectTargets } = await import('../../flare2adoc/index');
+    const glossary = options.asciidocOptions?.glossaryOptions ?? options.glossaryOptions;
+    const rep = convertProjectTargets(inputDir, outputDir, {
+      targetNames: options.targetNames,
+      excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
+      inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
+      collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
+      copyResources: options.copyImages !== false,
+      copyAllMedia: options.copyImages !== false,
+      renameFiles: options.renameFiles,
+      glossaryFile: glossary?.includeGlossary ? { format: glossary.glossaryFormat, title: glossary.glossaryTitle } : undefined,
+      onProgress: this.fileProgress(options),
+    });
+    const runs = rep.targets.filter((t) => t.report);
+    const topics = runs.flatMap((t) => t.report!.topics);
+    const skipped = runs.flatMap((t) => t.report!.skipped);
+    this.progress(options)({ status: 'completed', percentage: 100, totalFiles: topics.length, processedFiles: topics.length, currentFileIndex: topics.length });
+    const books = runs.flatMap((t) => t.report!.books);
+    return {
+      totalFiles: topics.length + skipped.length,
+      convertedFiles: topics.length,
+      skippedFiles: skipped.length,
+      errors: rep.targets
+        .filter((t) => !t.report)
+        .map((t) => ({ file: `target ${t.target.name}`, error: `skipped (${t.skippedReason})` })),
+      skippedFilesList: skipped.map((file) => ({ file, reason: 'excluded by condition' })),
+      results: topics.map((t) => ({
+        inputPath: t.source,
+        outputPath: t.output,
+        result: { content: '', metadata: { title: t.title, wordCount: 0, warnings: t.warnings, format: 'asciidoc' } },
+      })),
+      tocStructure: books.length ? { totalTOCs: books.length, discoveredFiles: topics.length, masterDocumentPath: books[0] } : undefined,
+    };
+  }
+
+  private async flareTargetsToWriterside(inputDir: string, outputDir: string, options: BatchConversionOptions): Promise<BatchConversionResult> {
+    const { convertProjectTargetsToWriterside } = await import('../../flare2adoc/index');
+    const md = options.markdownOptions ?? {};
+    const rep = convertProjectTargetsToWriterside(inputDir, outputDir, {
+      targetNames: options.targetNames,
+      excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
+      collapsible: md.collapsible !== false,
+      copyResources: options.copyImages !== false,
+      copyAllMedia: options.copyImages !== false,
+      onProgress: this.fileProgress(options),
+    });
+    const runs = rep.targets.filter((t) => t.report);
+    const topics = runs.flatMap((t) => t.report!.topics);
+    const skipped = runs.flatMap((t) => t.report!.skipped);
+    this.progress(options)({ status: 'completed', percentage: 100, totalFiles: topics.length, processedFiles: topics.length, currentFileIndex: topics.length });
+    return {
+      totalFiles: topics.length + skipped.length,
+      convertedFiles: topics.length,
+      skippedFiles: skipped.length,
+      errors: rep.targets
+        .filter((t) => !t.report)
+        .map((t) => ({ file: `target ${t.target.name}`, error: `skipped (${t.skippedReason})` })),
+      skippedFilesList: skipped.map((file) => ({ file, reason: 'excluded by condition' })),
+      results: topics.map((t) => ({
+        inputPath: t.source,
+        outputPath: t.output,
+        result: { content: '', metadata: { title: t.title, wordCount: 0, warnings: t.warnings, format: 'writerside-markdown' } },
+      })),
+      tocStructure: runs.length
+        ? { totalTOCs: runs.length, discoveredFiles: topics.length, masterDocumentPath: join(runs[0].outDir, 'writerside.cfg') }
+        : undefined,
+    };
+  }
+
   private async flareToWriterside(inputDir: string, outputDir: string, options: BatchConversionOptions): Promise<BatchConversionResult> {
     const { convertProjectToWriterside } = await import('../../flare2adoc/index');
     const md = options.markdownOptions ?? {};
     const progress = this.progress(options);
     progress({ status: 'discovering', message: 'Analysing Flare project' });
+    if (options.useTargets) return this.flareTargetsToWriterside(inputDir, outputDir, options);
     const rep = convertProjectToWriterside(inputDir, outputDir, {
       excludeConditions: options.excludeConditions,
       includeConditions: options.includeConditions,

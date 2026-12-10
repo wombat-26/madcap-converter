@@ -2,9 +2,11 @@
  * Condition semantics checked against a real Flare build (Spend EN, PDF target, April 2025):
  *
  *  - The PDF target's expression is include["Target Presentation.PDF"], exclude["Target Presentation.Online Help"].
- *  - Topics tagged only with tags the target does not mention (Status.4 Completed, …) ARE in Flare's PDF.
- *    So Flare's include[] does not restrict; converting the target means excluding Online Help.
- *  - "Include only" Target Presentation.PDF would drop those topics (3 of 324 left in Spend EN).
+ *  - Topics tagged only with tags the target does not mention (Status.4 Completed, …) ARE in Flare's PDF:
+ *    with includes AND excludes, tags without a setting are included (MadCap help, "Associating
+ *    Conditions With Targets").
+ *  - Includes without any exclusion are different: then every other tag is excluded
+ *    (3 of 324 topics left in Spend EN for include["Target Presentation.PDF"] alone).
  *
  * The project below is a small neutral copy of that situation (no customer content).
  */
@@ -62,11 +64,14 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const book = (out: string) => readFileSync(join(out, 'book-pdf-user.adoc'), 'utf8');
 
-describe('a Flare PDF target (exclude Online Help) as the converter reproduces it', () => {
+describe('the Flare PDF target include[PDF], exclude[Online Help]', () => {
   let text: string;
   beforeAll(() => {
     const out = join(root, 'out-target');
-    convertProject(project, out, { excludeConditions: ['Target Presentation.Online Help'] });
+    convertProject(project, out, {
+      includeConditions: ['Target Presentation.PDF'],
+      excludeConditions: ['Target Presentation.Online Help'],
+    });
     text = book(out);
   });
 
@@ -81,7 +86,7 @@ describe('a Flare PDF target (exclude Online Help) as the converter reproduces i
     expect(text).not.toContain('Watch the video');
   });
 
-  it('keeps PDF paragraphs, also when they also carry the excluded tag', () => {
+  it('keeps PDF paragraphs, also when they also carry the excluded tag (Include overrides)', () => {
     expect(text).toContain('See the printed appendix.');
     expect(text).toContain('Shared by PDF and online help.');
   });
@@ -93,7 +98,18 @@ describe('a Flare PDF target (exclude Online Help) as the converter reproduces i
   });
 });
 
-describe('"Include only" is not the same as a Flare include[]', () => {
+describe('excluding Online Help without including PDF', () => {
+  it('drops the paragraph shared by PDF and online help (an excluded tag wins over tags without a setting)', () => {
+    const out = join(root, 'out-exclude-only');
+    convertProject(project, out, { excludeConditions: ['Target Presentation.Online Help'] });
+    const text = book(out);
+    expect(text).not.toContain('Shared by PDF and online help.');
+    expect(text).toContain('See the printed appendix.');
+    expect(text).toContain('Completed Topic');
+  });
+});
+
+describe('including PDF without any exclusion', () => {
   it('drops every topic tagged with other tags', () => {
     const out = join(root, 'out-include-only');
     const rep = convertProject(project, out, { includeConditions: ['Target Presentation.PDF'] });
@@ -109,8 +125,8 @@ describe('the Print Output preset', () => {
   const tags = ['Target Presentation.PDF', 'Target Presentation.Online Help', 'Status.4 Completed', 'Status.XX Deprecated'];
   const preset = BUILTIN_PRESETS.find((p) => p.id === 'print-output')!;
 
-  it('only excludes, like a Flare print target', () => {
-    expect(preset.includeConditions).toEqual([]);
+  it('matches the Flare PDF target: include PDF, exclude Online Help', () => {
+    expect(matchPresetConditions(preset.includeConditions, tags)).toEqual(['Target Presentation.PDF']);
     expect(matchPresetConditions(preset.excludeConditions, tags)).toEqual(['Target Presentation.Online Help']);
   });
 });
