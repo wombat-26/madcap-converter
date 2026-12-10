@@ -212,6 +212,7 @@ export const de: Record<string, string> = {
   None: 'Keine',
   Deprecated: 'Veraltet',
   '{count} files': '{count} Dateien',
+  '1 file': '1 Datei',
   'Excluding: {count} condition(s)': 'Ausgeschlossen: {count} Bedingung(en)',
   'Including only: {count} condition(s)': 'Nur eingeschlossen: {count} Bedingung(en)',
   'Reset to Recommended': 'Empfehlung wiederherstellen',

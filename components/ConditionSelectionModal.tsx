@@ -304,7 +304,6 @@ export function ConditionSelectionModal({
       const newPreset = ConditionPresetManager.saveCustomPreset({
         name: newPresetName.trim(),
         description: newPresetDescription.trim(),
-        icon: '⭐',
         excludeConditions: Array.from(excludeConditions),
         includeConditions: Array.from(includeConditions)
       })
@@ -513,17 +512,20 @@ export function ConditionSelectionModal({
             <div className="flex-1">
               <Select value={selectedPresetId} onValueChange={handlePresetSelect}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder={t('Choose a preset...')} />
+                  {/* the closed field shows only the name; the description is in the list */}
+                  <SelectValue placeholder={t('Choose a preset...')}>
+                    {(() => {
+                      const selected = availablePresets.find(p => p.id === selectedPresetId)
+                      return selected ? <span className="font-medium">{t(selected.name)}</span> : null
+                    })()}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-w-[min(34rem,calc(100vw-2rem))]">
                   {availablePresets.map(preset => (
-                    <SelectItem key={preset.id} value={preset.id}>
-                      <div className="flex items-center space-x-2">
-                        <span>{preset.icon}</span>
-                        <div>
-                          <div className="font-medium">{t(preset.name)}</div>
-                          <div className="text-xs text-muted-foreground">{t(preset.description)}</div>
-                        </div>
+                    <SelectItem key={preset.id} value={preset.id} className="py-2">
+                      <div className="flex flex-col gap-0.5 whitespace-normal text-left">
+                        <span className="text-sm font-medium leading-tight">{t(preset.name)}</span>
+                        <span className="text-xs leading-snug text-muted-foreground">{t(preset.description)}</span>
                       </div>
                     </SelectItem>
                   ))}
@@ -625,7 +627,7 @@ export function ConditionSelectionModal({
                   </div>
                 </div>
                 <div className="text-xs text-muted-foreground mt-2 pt-2 border-t">
-                  <p>💡 <strong>{t('Tip:')}</strong> {t("Use keyboard shortcuts for faster condition selection. Shortcuts don't work when typing in input fields.")}</p>
+                  <p><strong>{t('Tip:')}</strong> {t("Use keyboard shortcuts for faster condition selection. Shortcuts don't work when typing in input fields.")}</p>
                 </div>
               </div>
             )}
@@ -752,7 +754,7 @@ export function ConditionSelectionModal({
                                 </Badge>
                               )}
                               <Badge variant="outline" className="text-xs">
-                                {t('{count} files', { count: conditionInfo.usage })}
+                                {conditionInfo.usage === 1 ? t('1 file') : t('{count} files', { count: conditionInfo.usage })}
                               </Badge>
                             </div>
                             {conditionInfo.description && (
