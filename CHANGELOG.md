@@ -66,6 +66,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
 ### Removed
+- Leftovers from 2025: the MCP check in `/api/health` (now version and runtime only), the unused
+  `test-batch/` folder (sample files and ZIPs), `components/ui/checkbox.tsx`, `tests/setup.ts`, and the
+  library build settings in `tsconfig.json` (`outDir: build`, declarations).
+- Unused dependencies: `concurrently`, `html-validate`, `jsdom`, `turndown`, `uuid`, `w3c-html-validator`,
+  `@radix-ui/react-checkbox`, `adm-zip`, `form-data`, `msw`, `node-fetch`, `@types/glob`, `@types/jsdom`,
+  `@types/turndown`, `@types/uuid`.
 - Unused code and tests: placeholder pages `app/simple` and `app/test`, `/api/debug-flvar` with
   `flvar-parser.ts`, `/api/analyze-conditions` and `/api/formats` (the web app no longer calls them),
   `components/ui/textarea.tsx`, unused test fixtures and helpers, the Playwright tests from August 2025
