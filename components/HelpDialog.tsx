@@ -88,6 +88,10 @@ function HelpEnglish() {
                   Each target is converted into its own folder with its conditions, master TOC and variables.
                 </li>
                 <li>
+                  <strong>Keep conditions:</strong> with <em>Keep conditions</em> the topics are written once and conditional content keeps
+                  its condition: AsciiDoc ifndef/endif with one book per target (or TOC), Writerside instance filters with one instance per target (or TOC).
+                </li>
+                <li>
                   <strong>Convert:</strong> the result downloads as a ZIP named after the project or document.
                 </li>
               </ol>
@@ -196,6 +200,10 @@ function HelpGerman() {
                 <li>
                   <strong>Targets:</strong> Hat das Projekt Flare-Targets, den Schalter <em>Eine Ausgabe pro Flare-Target</em> einschalten.
                   Jedes Target wird mit seinen Bedingungen, seinem Haupt-TOC und seinen Variablen in einen eigenen Ordner konvertiert.
+                </li>
+                <li>
+                  <strong>Bedingungen erhalten:</strong> Mit <em>Bedingungen erhalten</em> werden die Topics einmal geschrieben, und bedingter Inhalt
+                  behält seine Bedingung: AsciiDoc mit ifndef/endif und einem Buch pro Target (oder TOC), Writerside mit Instanzfiltern und einer Instanz pro Target (oder TOC).
                 </li>
                 <li>
                   <strong>Konvertieren:</strong> Das Ergebnis wird als ZIP heruntergeladen, benannt nach Projekt bzw. Dokument.

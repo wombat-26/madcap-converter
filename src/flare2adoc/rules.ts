@@ -7,6 +7,7 @@ import type { AnyNode, Element } from 'domhandler';
 import { classes, isEl, isText, isWsText, rawText, styleProp } from './util';
 
 export const BLOCK_TAGS = new Set([
+  'flare:condblock',
   'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ol', 'ul', 'dl', 'table', 'pre', 'blockquote', 'hr',
   'figure', 'madcap:dropdown', 'madcap:codesnippet', 'madcap:pagebreak', 'madcap:glossaryproxy', 'section', 'article', 'aside',
   'header', 'footer', 'nav', 'main',

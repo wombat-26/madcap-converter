@@ -17,6 +17,8 @@
  *   --targets              one output folder per Flare target (its conditions, master TOC and variables)
  *   --target <Name>        like --targets, only for this target (repeatable)
  *   --list-targets         list the project's targets and exit
+ *   --keep-conditions      keep conditions: AsciiDoc ifndef/endif (books set the attributes), Writerside
+ *                          <if instance> (one instance per target or TOC); topics once, in one folder
  *   --validate             render every result with Asciidoctor and report problems
  */
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
@@ -72,6 +74,7 @@ const opts = {
   copyResources: !flags.has('--no-resources'),
   collapsible: flags.has('--collapsible'),
   renameFiles: flags.has('--rename'),
+  keepConditions: flags.has('--keep-conditions'),
 };
 
 const useTargets = flags.has('--targets') || targetNames.length > 0;
@@ -82,9 +85,19 @@ if (useTargets && statSync(input).isFile()) {
 
 if (useTargets && flags.has('--writerside')) {
   const rep = convertProjectTargetsToWriterside(input, out, { ...opts, targetNames, collapsible: !flags.has('--no-collapsible') });
+  const seenWs = new Set<object>();
   for (const t of rep.targets) {
     if (!t.report) {
       console.log(`target:    ${t.target.name}  skipped (${t.skippedReason})`);
+      continue;
+    }
+    if (opts.keepConditions) {
+      console.log(`target:    ${t.target.name}  → instance in ${relative(process.cwd(), t.outDir)}`);
+      if (seenWs.has(t.report)) continue;
+      seenWs.add(t.report);
+      console.log(`topics:    ${t.report.topics.length} (shared, conditions kept as instance filters)`);
+      t.report.missingMedia.forEach((m) => console.warn('missing:', m));
+      t.report.warnings.forEach((w) => console.warn('warn:', w));
       continue;
     }
     console.log(`target:    ${t.target.name}  ${t.report.topics.length} topics, ${t.report.skipped.length} dropped by condition  → ${relative(process.cwd(), t.outDir)}`);
@@ -99,9 +112,21 @@ if (useTargets) {
   const t0 = Date.now();
   const rep = convertProjectTargets(input, out, { ...opts, targetNames });
   const files: string[] = [];
+  const seen = new Set<object>();
   for (const t of rep.targets) {
-    if (!t.report) {
+    if (!t.report || t.skippedReason) {
       console.log(`target:    ${t.target.name}  skipped (${t.skippedReason})`);
+      continue;
+    }
+    if (t.book) {
+      // kept conditions: one shared report
+      console.log(`target:    ${t.target.name}  → ${relative(process.cwd(), t.book)}`);
+      if (seen.has(t.report)) continue;
+      seen.add(t.report);
+      console.log(`topics:    ${t.report.topics.length} (shared, conditions kept as ifndef)`);
+      t.report.missingResources.forEach((m) => console.warn('missing:', m));
+      t.report.warnings.forEach((w) => console.warn('warn:', w));
+      files.push(...t.report.topics.map((x) => x.output), ...t.report.books);
       continue;
     }
     console.log(`target:    ${t.target.name}  ${t.report.topics.length} topics, ${t.report.skipped.length} dropped by condition  → ${relative(process.cwd(), t.outDir)}`);

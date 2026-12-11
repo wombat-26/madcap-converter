@@ -63,6 +63,13 @@ export interface WritersideEnv {
   knownConditions?: string[];
   /** Dropdowns become collapsible chapters (default true). */
   collapsible?: boolean;
+  /**
+   * Kept conditions: instance filter ("!web,pdf") for content marked with data-flare-cond by
+   * preprocessing; undefined → the content is not conditional.
+   */
+  instanceFilter?(mark: string): string | undefined;
+  /** Kept conditions: mark for content with these madcap:conditions (glossary entries). */
+  conditionMark?(value: string | undefined): string | undefined;
 }
 
 export interface WritersideResult {
@@ -80,6 +87,8 @@ interface Block {
   alt?: string;
   admon?: string;
   label?: string;
+  /** Kept condition around `inner` (text is the wrapped form). */
+  cond?: { filter: string; inner: Block[] };
 }
 
 interface Ctx {
@@ -98,6 +107,8 @@ interface Ctx {
   anchors?: string[];
   /** Inside link text: nested links are reduced to their text. */
   inLink?: boolean;
+  /** Titles and terms: no <if> inside. */
+  oneLine?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -181,6 +192,12 @@ export class FlareWritersideConverter {
 
   constructor(private env: WritersideEnv) {}
 
+  /** instance="…" value for an element whose conditions are kept. */
+  private filterOf(el: Element): string | undefined {
+    const mark = el.attribs['data-flare-cond'];
+    return mark ? this.env.instanceFilter?.(mark) : undefined;
+  }
+
   convert(body: Element): WritersideResult {
     const ctx: Ctx = { nested: false, table: false, dropDepth: 0 };
     const blocks = this.blocks(body.children, ctx);
@@ -213,7 +230,11 @@ export class FlareWritersideConverter {
       if (!isEl(n) || isDropped(n)) continue;
       if (isBlock(n)) {
         flush();
-        out.push(...this.block(n, ctx));
+        const filter = this.filterOf(n);
+        const bs = this.block(n, ctx);
+        if (filter && bs.length)
+          out.push({ kind: 'block', text: `<if instance="${attr(filter)}">\n\n${joinBlocks(bs)}\n\n</if>`, cond: { filter, inner: bs } });
+        else out.push(...bs);
       } else run.push(n);
     }
     flush();
@@ -227,7 +248,11 @@ export class FlareWritersideConverter {
       }
       const next = out[i + 1];
       if (!next || next.kind === 'label') continue;
-      res.push(this.admonition(b.admon!, [next], b.label));
+      // "Note:" before conditional content: the whole box is conditional (no empty box where it is left out)
+      if (next.cond) {
+        const box = this.admonition(b.admon!, next.cond.inner, b.label);
+        res.push({ kind: 'block', text: `<if instance="${attr(next.cond.filter)}">\n\n${box.text}\n\n</if>` });
+      } else res.push(this.admonition(b.admon!, [next], b.label));
       i++;
     }
     return res;
@@ -340,7 +365,8 @@ export class FlareWritersideConverter {
     let b: Block | null = null;
     if (meaningful.length === 1 && isEl(meaningful[0]) && meaningful[0].tagName === 'img') {
       const img = this.image(meaningful[0], true);
-      if (img) b = { kind: 'block', text: img };
+      const filter = this.filterOf(meaningful[0]);
+      if (img) b = { kind: 'block', text: filter ? `<if instance="${attr(filter)}">\n\n${img}\n\n</if>` : img };
     } else {
       const text = this.para(kids, ctx);
       if (text) b = { kind: 'para', text };
@@ -364,7 +390,7 @@ export class FlareWritersideConverter {
     const tagLevel = Number(el.tagName[1]);
     const anchors: string[] = [];
     if (el.attribs.id) anchors.push(el.attribs.id);
-    const text = this.para(el.children, { ...ctx, anchors }).replace(/\\\n/g, ' ');
+    const text = this.para(el.children, { ...ctx, anchors, oneLine: true }).replace(/\\\n/g, ' ');
     const ids = anchors.map((a) => this.newId(a)).filter(Boolean);
     if (!ctx.nested && tagLevel === 1 && this.docTitle === null && text) {
       this.docTitle = text;
@@ -381,7 +407,7 @@ export class FlareWritersideConverter {
   /** Dropdown → chapter (collapsible by default); inside lists/tables/boxes → bold title + content. */
   private chapter(headNodes: AnyNode[], bodyNodes: AnyNode[], ctx: Ctx): Block[] {
     const anchors: string[] = [];
-    const title = this.para(headNodes, { ...ctx, anchors }).replace(/\\\n/g, ' ') || 'Details';
+    const title = this.para(headNodes, { ...ctx, anchors, oneLine: true }).replace(/\\\n/g, ' ') || 'Details';
     const ids = anchors.map((a) => this.newId(a)).filter(Boolean);
     const depth = ctx.dropDepth;
     if (ctx.nested) {
@@ -457,6 +483,20 @@ export class FlareWritersideConverter {
           return s;
         })
         .join('\n');
+    if (items.some(({ li }) => this.filterOf(li))) {
+      // kept conditions on list items: a Markdown list cannot carry them, the XML list can
+      const type = ordered ? (attrs.find((a) => a.startsWith('type=')) ?? 'type="decimal"') : attrs.find((a) => a.startsWith('type=')) ?? '';
+      const startAttr = attrs.find((a) => a.startsWith('start='));
+      const lines = [`<list${type ? ' ' + type : ''}${startAttr ? ' ' + startAttr : ''}>`];
+      for (const { li, nodes } of items) {
+        const filter = this.filterOf(li);
+        const inner = joinBlocks(this.withId(li, this.blocks(nodes, sub)));
+        lines.push(`<li${filter ? ` instance="${attr(filter)}"` : ''}>`, '', inner, '', '</li>');
+      }
+      lines.push('</list>');
+      out.push({ kind: 'block', text: lines.join('\n') });
+      return out;
+    }
     const withAttrs = (t: string) => (attrs.length ? `${t}\n\n{${attrs.join(' ')}}` : t);
     // ids rendered once: render the alternative first without side effects is not possible,
     // so the alternative is derived from the text by swapping the top-level markers
@@ -474,7 +514,7 @@ export class FlareWritersideConverter {
     let term: string | null = null;
     for (const c of el.children) {
       if (!isEl(c)) continue;
-      if (c.tagName === 'dt') term = this.para(c.children, ctx).replace(/\\\n/g, ' ');
+      if (c.tagName === 'dt') term = this.para(c.children, { ...ctx, oneLine: true }).replace(/\\\n/g, ' ');
       else if (c.tagName === 'dd') {
         lines.push(this.defItem(term ?? '', this.blocks(c.children, { ...ctx, nested: true })));
         term = null;
@@ -492,7 +532,7 @@ export class FlareWritersideConverter {
   }
 
   private glossary(el: Element, ctx: Ctx): Block[] {
-    const dropped = conditionFilter(this.env);
+    const dropped = this.env.conditionMark ? () => false : conditionFilter(this.env);
     const entries = (this.env.glossary ?? [])
       .filter((e) => !dropped(e.conditions))
       .sort((a, b) => a.terms[0].localeCompare(b.terms[0], undefined, { sensitivity: 'base' }));
@@ -514,7 +554,14 @@ export class FlareWritersideConverter {
       }
       const $ = parseHtml(`<body>${e.definitionHtml}</body>`);
       const bs = this.blocks(($('body').get(0) as Element).children, { ...ctx, nested: true });
-      group.push(this.defItem(esc(e.terms.join(', ')), bs));
+      const mark = this.env.conditionMark?.(e.conditions);
+      const filter = mark ? this.env.instanceFilter?.(mark) : undefined;
+      const item = this.defItem(esc(e.terms.join(', ')), bs);
+      if (filter) {
+        // a conditional entry stands on its own between the others
+        flush();
+        out.push({ kind: 'block', text: `<if instance="${attr(filter)}">\n\n${item}\n\n</if>` });
+      } else group.push(item);
     }
     flush();
     return out;
@@ -529,7 +576,9 @@ export class FlareWritersideConverter {
     const caption = m.caption ? this.para(m.caption.children, ctx) : '';
     const cellCtx: Ctx = { ...ctx, nested: true };
     const cells = m.rows.map((r) => r.cells.map((c) => ({ c, bs: this.blocks(c.children, { ...cellCtx, table: true }) })));
+    const rowFilters = m.rows.map((r) => this.filterOf(r.tr));
     const simple =
+      rowFilters.every((f) => !f) &&
       m.hasHeader &&
       m.rows.every((r) => r.cells.every((c) => span(c, 'colspan') === 1 && span(c, 'rowspan') === 1)) &&
       cells.every((r) => r.length === m.colCount) &&
@@ -549,7 +598,7 @@ export class FlareWritersideConverter {
     const style = m.hasHeader ? 'header-row' : 'none';
     const lines = [`<table style="${style}">`];
     m.rows.forEach((r, ri) => {
-      lines.push('<tr>');
+      lines.push(rowFilters[ri] ? `<tr instance="${attr(rowFilters[ri]!)}">` : '<tr>');
       r.cells.forEach((c, ci) => {
         const cs = span(c, 'colspan');
         const rs = span(c, 'rowspan');
@@ -658,6 +707,20 @@ export class FlareWritersideConverter {
     if (isText(n)) return esc(n.data);
     if (n.type === 'cdata') return esc(rawText([n]));
     if (!isEl(n) || isDropped(n)) return '';
+    const filter = this.filterOf(n);
+    if (filter) {
+      const out = this.inlineEl(n, ctx);
+      if (!out.trim()) return out;
+      if (ctx.oneLine || ctx.inLink) {
+        this.warnings.push(`Conditional text kept without condition (${filter}) in a title, term or link text: ${rawText([n]).trim().slice(0, 60)}`);
+        return out;
+      }
+      return `<if instance="${attr(filter)}">${out}</if>`;
+    }
+    return this.inlineEl(n, ctx);
+  }
+
+  private inlineEl(n: Element, ctx: Ctx): string {
     const t = n.tagName;
     if (n.attribs.id && t !== 'a') this.inlineAnchor(n.attribs.id, ctx);
     switch (t) {

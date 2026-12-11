@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   online ones, like a Flare print target.
 
 ### Fixed
+- Kept conditions: a picture alone in a paragraph lost its condition (both formats).
+- Books: a `]` in the text of a book-internal link (`<<id,text>>`) showed a stray backslash.
 - **Included conditions had no effect:** the dialog sent `includeConditions`, but the converter never applied
   them. They are now applied everywhere (elements, snippets, topic-level conditions, glossary entries, TOC
   entries). CLI: `--include Set.Tag`.
@@ -35,6 +37,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   target `include[PDF], exclude[Online Help]`; 97 % of the book's text lines found in Flare's PDF).
 
 ### Added
+- **Kept conditions (Writerside)**: one module, one instance per target or TOC; `<if instance="!…">` around
+  blocks and running text, `instance="!…"` on `<li>` / `<tr>` (lists and tables with conditional items are
+  written as XML), each `.tree` lists the topics of its target, target variable values as
+  `<var … instance="…"/>` in `v.list`. A "Note:" label followed by conditional content makes the whole box
+  conditional (both formats).
+- **Kept conditions (AsciiDoc)**: `--keep-conditions` / *Keep conditions* / option `keepConditions`.
+  Topics are written once with `ifndef::flare-drop-…[]` around content that a target (or the selection)
+  leaves out: blocks, list items, table rows, snippets, glossary entries and running text (glued neighbours
+  go into both `ifndef` and `ifdef` branches). One book per target (`book-<target>.adoc`) or per TOC includes
+  the topics with `leveloffset` and sets the attributes and variables of its target; paths and cross
+  references use `{flare-root}`, so topics render on their own and inside books. Tested by rendering:
+  each book shows the text of the resolved conversion (`tests/keep-conditions.test.ts`).
 - **Flare targets (`.fltar`)**: `src/flare2adoc/targets.ts` reads the condition expression, the TOC and
   variable overrides (`Name="Set/Name"`, DateTime values formatted). A target without a TOC uses the project's
   primary TOC, else the first TOC (MadCap help, "Primary TOC").
