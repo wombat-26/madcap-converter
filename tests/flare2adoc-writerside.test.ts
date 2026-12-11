@@ -23,6 +23,12 @@ const html = (body: string) => `<html xmlns:MadCap="http://www.madcapsoftware.co
 const md = (body: string, opts = {}) => convertTopicHtmlToWriterside(html(body), opts).md;
 
 describe('flare2adoc → Writerside', () => {
+  it('takes a plain label paragraph in a note box as its label', () => {
+    const out = md('<h1>T</h1><div class="note"><p>Note</p><p>Body text.</p></div>');
+    expect(out).toContain('> Body text.\n{style="note"}');
+    expect(out).not.toMatch(/> Note\n/);
+  });
+
   let out: string;
   let report: ReturnType<typeof convertProjectToWriterside>;
   beforeAll(() => {

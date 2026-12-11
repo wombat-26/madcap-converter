@@ -1,7 +1,7 @@
 {
   "name": "madcap-converter",
   "version": "1.2.0",
-  "build": 39,
+  "build": 40,
   "description": "Convert MadCap Flare projects and Word documents to AsciiDoc and Writerside Markdown (web app and CLI).",
   "author": "Matthias Eckardt <meckardt@me.com>",
   "license": "ISC",

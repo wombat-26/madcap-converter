@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   online ones, like a Flare print target.
 
 ### Fixed
+- Note boxes whose first paragraph is only the label word (`<div class="note"><p>Note</p>…`) showed the
+  word again as text; it is now the box label (AsciiDoc and Writerside).
 - Kept conditions: a picture alone in a paragraph lost its condition (both formats).
 - Books: a `]` in the text of a book-internal link (`<<id,text>>`) showed a stray backslash.
 - **Included conditions had no effect:** the dialog sent `includeConditions`, but the converter never applied
