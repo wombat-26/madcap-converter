@@ -24,7 +24,6 @@ npm run test:coverage # Generate coverage report
 
 # Code Quality
 npm run lint          # ESLint checks
-npm audit fix --force # Security fixes
 ```
 
 ## Architecture
@@ -134,10 +133,3 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside  # Wr
 - **API Tests**: Test REST endpoints with real file conversions
 - **Component Tests**: React component behavior with jsdom
 - **Core Tests**: flare2adoc pipeline and services
-
-## Recent Critical Fixes
-
-1. **Progress Tracking**: Fixed .flsnp files inflating progress denominator
-2. **Variable Extraction**: Added missing variableFormat parameter
-3. **SSE Memory Leak**: Fixed useEffect dependency causing infinite reconnections
-4. **Duplicate Methods**: Resolved duplicate findMadCapProjectRoot implementations

@@ -1,36 +1,16 @@
 import { NextResponse } from 'next/server';
-import { existsSync } from 'fs';
+import pkg from '../../../package.json';
 
+// answered per request, not prerendered at build time
+export const dynamic = 'force-dynamic';
+
+/** Liveness check for hosting and monitoring: app version and runtime, nothing else. */
 export async function GET() {
-  const serverPath = process.env.MCP_SERVER_PATH || '/Users/meckardt/mecode/madcap-converter/build/index.js';
-  const mcpServerExists = existsSync(serverPath);
-  
-  const health = {
+  return NextResponse.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
+    version: `${pkg.version}+${(pkg as { build?: number }).build ?? 0}`,
     environment: process.env.NODE_ENV || 'development',
-    mcpServer: {
-      path: serverPath,
-      exists: mcpServerExists,
-      executable: mcpServerExists ? 'checking...' : false
-    },
-    node: {
-      version: process.version,
-      platform: process.platform,
-      arch: process.arch
-    }
-  };
-
-  // Check if MCP server is executable
-  if (mcpServerExists) {
-    try {
-      const { access, constants } = await import('fs/promises');
-      await access(serverPath, constants.X_OK);
-      health.mcpServer.executable = true;
-    } catch {
-      health.mcpServer.executable = false;
-    }
-  }
-
-  return NextResponse.json(health);
+    node: process.version,
+  });
 }
