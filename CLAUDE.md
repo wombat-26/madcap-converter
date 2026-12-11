@@ -53,7 +53,10 @@ WritersideMarkdownConverter …) were removed in December 2026.
   `targets.ts` (`.fltar`: condition expression, TOC with Flare's fallback, variable overrides) → one folder per
   target; `conditions.ts`: Flare's include/exclude rules and the expression evaluator (and/or/not); tags not
   defined in `Project/ConditionTagSets/*.flcts` are ignored, as in Flare
-- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--include Set.Tag] [--collapsible] [--targets | --target Name] [--list-targets] [--validate]`
+- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--include Set.Tag] [--collapsible] [--targets | --target Name] [--list-targets] [--keep-conditions] [--validate]`
+- Kept conditions (`keepConditions`): preprocess marks `data-flare-cond`; AsciiDoc: topics once with
+  `ifndef::flare-drop-…[]`, books include topics and set the attributes (`buildSharedBook`); Writerside: one
+  module, `<if instance="!…">` / `instance` on `<li>`/`<tr>`, one `.tree` per target (`instanceFilter`)
 - Tests: `tests/flare2adoc.test.ts`, `tests/flare2adoc-writerside.test.ts` (fixture `tests/fixtures/flare2adoc-project`)
 
 **ConditionAnalyzer** (`src/core/services/condition-analyzer.ts`) – conditions found in an upload (condition dialog)

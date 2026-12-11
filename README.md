@@ -55,7 +55,9 @@ npm run build && npm start   # production build
 3. If the project uses conditions, a dialog lists them. As in Flare's target editor, every tag is set to
    *Include*, *Exclude* or left without a setting; the dialog says which Flare rule applies. Presets select the
    project's matching tags, for example *Draft* selects `Status.Draft`.
-4. The result downloads as a ZIP named after the project or document.
+4. Options: *One output per Flare target* (shown when the project has `.fltar` files, see *Targets*) and
+   *Keep conditions* (topics once, conditions kept as `ifndef` or instance filters, see *Keeping conditions*).
+5. The result downloads as a ZIP named after the project or document.
 
 Other inputs: a single topic or Word document (**Single File**), or pasted HTML (**Text Input**).
 
@@ -94,6 +96,7 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 | `--include <Set.Tag>` | Include a condition tag (repeatable). Rules as in Flare, see *Conditions* below. |
 | `--targets` / `--target <Name>` | One output folder per Flare target (all, or the named ones); see *Targets* below. |
 | `--list-targets` | Print the project's targets (type, master TOC, condition expression) and exit. |
+| `--keep-conditions` | Keep conditions: topics once; AsciiDoc `ifndef`/`endif` with a book per target, Writerside instance filters with an instance per target. See *Keeping conditions*. |
 | `--inline-variables` | Write variable values instead of references. |
 | `--rename` | Name output files after the topic title, links included. |
 | `--collapsible` | AsciiDoc: keep dropdowns collapsible. Default: the dropdown title becomes a heading. |
@@ -139,8 +142,8 @@ missing in the Flare source become comments.
 
 * **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively.
 * **Variables** from `Project/VariableSets/*.flvar`; DateTime variables are filled with the build date.
-* **Conditions** with Flare's rules for a target (Basic mode), on elements, snippets, whole topics, glossary
-  entries and TOC entries:
+* **Conditions** with Flare's rules for a target (Basic and Advanced mode), on elements, snippets, whole topics,
+  glossary entries and TOC entries; resolved by default, or kept (see *Keeping conditions*):
   * no tag set: everything is converted;
   * tags excluded (with or without included tags): tags without a setting stay;
   * only included tags, none excluded: every other tag counts as excluded;
@@ -184,6 +187,54 @@ out/
   online-benutzer/    book-online-user.adoc, topics, images, _variables.adoc
 ```
 
+## Keeping conditions
+
+By default a run resolves the conditions: what a target leaves out is not written. For docs-as-code you
+usually want one set of topics that still knows its conditions. With `--keep-conditions` (CLI) or
+*Keep conditions* (web app) every topic is written **once** and keeps its conditions, for both formats.
+
+### AsciiDoc: ifndef/endif and one book per target
+
+* content that a target leaves out is wrapped in
+  [`ifndef`/`endif`](https://docs.asciidoctor.org/asciidoc/latest/directives/ifdef-ifndef/), with one attribute
+  per combination of tags, e.g. `ifndef::flare-drop-status-xx-deprecated[]`;
+* each **book** (`book-<target>.adoc` with `--targets`, otherwise `book-<toc>.adoc`) includes the topics and sets
+  the attributes of what its target leaves out, plus its variable values;
+* a topic rendered on its own shows everything; inside a book its cross references become internal links.
+
+```text
+out/
+  book-benutzerhandbuch.adoc   :flare-drop-target-presentation-online-help: …  include::…[leveloffset=+1]
+  book-online-benutzer.adoc    :flare-drop-status-xx-deprecated: …
+  Topics/…                     ifndef::flare-drop-…[] … endif::flare-drop-…[]
+  _variables.adoc
+```
+
+Inline conditional text gets the directives on lines of their own; where the text is glued to a neighbouring
+word or punctuation (`job<cond> or process</cond>,`), both variants are written (`ifndef` and `ifdef`) so
+neither shows a stray space. Rendered with Asciidoctor, every book shows the same text as the resolved
+conversion of its target: checked on 29 target books of 8 real Flare projects. 25 are identical; the other 4
+differ only in the two cases noted under *Known limitations* (conditional text in a heading, links to a topic
+the target leaves out).
+
+### Writerside: instance filters and one instance per target
+
+One module with one instance (`.tree`) per target (`--targets`) or per TOC. Content that an instance leaves out
+gets an [instance filter](https://www.jetbrains.com/help/writerside/conditional-content.html) naming the
+instances without it:
+
+* blocks: `<if instance="!ob">` … `</if>` with blank lines around the Markdown inside;
+* running text: `<if instance="!ob">conditional words</if>` inside the paragraph;
+* list items and table rows: the list or table is written as XML (`<list>`, `<table>`) with `instance="!ob"` on
+  `<li>` / `<tr>`, as Markdown lists and pipe tables cannot carry filters;
+* each `.tree` lists only the topics of its target; variable values of a target go into `v.list` as
+  `<var … instance="ob"/>`.
+
+Checked the same way on 29 instances of 8 projects (the topic text of each instance with its filters applied
+against the resolved target): no differences apart from those two cases, dropdowns written as `<chapter>`
+instead of a heading where conditional content follows them, and topic file names with a `-2` suffix where all
+topics of the project are written. The Writerside builder itself was not run.
+
 ## Known limitations
 
 What the converter cannot do (yet), so you know where manual work remains.
@@ -197,8 +248,10 @@ What the converter cannot do (yet), so you know where manual work remains.
   expression is ignored with a warning.
 * **Condition dialog and tag sets:** the converter ignores tags that no tag set defines (as Flare does); the
   dialog still lists them and does not mark them.
-* **Conditions are resolved, not kept:** content that stays is written without condition markup (no
-  `ifdef` in AsciiDoc, no instance filters in Writerside).
+* **Kept conditions:** conditional text inside a heading, title, term or link text stays unconditional, with
+  a warning (AsciiDoc line directives cannot go there; for Writerside the same rule applies). Links to a topic
+  that a target leaves out stay links to the topic file, where the resolved output shows plain text. The
+  Writerside output was not built with the Writerside builder.
 * **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related
   topics, relationship tables (`.flrtb`), mini-TOC, breadcrumbs, search bar, menu, topic toolbar, QR codes,
   micro content and other skin/output proxies are removed without replacement.

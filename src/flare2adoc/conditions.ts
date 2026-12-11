@@ -262,3 +262,20 @@ export function parseConditionExpression(expression: string | undefined): Condit
   out.advanced = !isPlainList(out.rule.include) || !isPlainList(out.rule.exclude);
   return out;
 }
+
+/**
+ * AsciiDoc attribute for content with these condition tags when conditions are kept: the content
+ * is wrapped in `ifndef::<name>[]` … `endif::<name>[]`, and the book of every target that drops it
+ * sets the attribute. Example: "Status.XX Deprecated" → `flare-drop-status-xx-deprecated`.
+ */
+export function conditionAttribute(value: string | string[]): string {
+  const tags = (Array.isArray(value) ? value : conditionList(value)).map((t) =>
+    t
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, ''),
+  );
+  return 'flare-drop-' + [...new Set(tags.filter(Boolean))].sort().join('--');
+}

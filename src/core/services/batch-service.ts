@@ -16,6 +16,8 @@ export interface BatchConversionOptions extends Partial<ConversionOptions> {
   renameFiles?: boolean;
   /** Flare projects: one output folder per target (.fltar) with its conditions, TOC and variables. */
   useTargets?: boolean;
+  /** AsciiDoc: keep conditions as ifndef/endif; topics once, one book per TOC or target sets the attributes. */
+  keepConditions?: boolean;
   /** With useTargets: only these targets (default: all). */
   targetNames?: string[];
   includePatterns?: string[];
@@ -166,6 +168,7 @@ export class BatchService {
       // the web UI's "copy images" copies the complete image folders, used or not
       copyAllMedia: options.copyImages !== false,
       renameFiles: options.renameFiles,
+      keepConditions: options.keepConditions,
       glossaryFile: glossary?.includeGlossary ? { format: glossary.glossaryFormat, title: glossary.glossaryTitle } : undefined,
       onProgress: this.fileProgress(options),
     });
@@ -199,10 +202,12 @@ export class BatchService {
       copyResources: options.copyImages !== false,
       copyAllMedia: options.copyImages !== false,
       renameFiles: options.renameFiles,
+      keepConditions: options.keepConditions,
       glossaryFile: glossary?.includeGlossary ? { format: glossary.glossaryFormat, title: glossary.glossaryTitle } : undefined,
       onProgress: this.fileProgress(options),
     });
-    const runs = rep.targets.filter((t) => t.report);
+    // kept conditions: all targets share one report
+    const runs = rep.targets.filter((t, i, all) => t.report && all.findIndex((x) => x.report === t.report) === i);
     const topics = runs.flatMap((t) => t.report!.topics);
     const skipped = runs.flatMap((t) => t.report!.skipped);
     this.progress(options)({ status: 'completed', percentage: 100, totalFiles: topics.length, processedFiles: topics.length, currentFileIndex: topics.length });
@@ -232,11 +237,13 @@ export class BatchService {
       excludeConditions: options.excludeConditions,
       includeConditions: options.includeConditions,
       collapsible: md.collapsible !== false,
+      keepConditions: options.keepConditions,
       copyResources: options.copyImages !== false,
       copyAllMedia: options.copyImages !== false,
       onProgress: this.fileProgress(options),
     });
-    const runs = rep.targets.filter((t) => t.report);
+    // kept conditions: all targets share one module
+    const runs = rep.targets.filter((t, i, all) => t.report && all.findIndex((x) => x.report === t.report) === i);
     const topics = runs.flatMap((t) => t.report!.topics);
     const skipped = runs.flatMap((t) => t.report!.skipped);
     this.progress(options)({ status: 'completed', percentage: 100, totalFiles: topics.length, processedFiles: topics.length, currentFileIndex: topics.length });
@@ -269,6 +276,7 @@ export class BatchService {
       excludeConditions: options.excludeConditions,
       includeConditions: options.includeConditions,
       collapsible: md.collapsible !== false,
+      keepConditions: options.keepConditions,
       instances: md.instances !== false,
       copyResources: options.copyImages !== false,
       copyAllMedia: options.copyImages !== false,

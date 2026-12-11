@@ -90,6 +90,21 @@ export interface ConvertEnv {
   outRelFor?(absTopic: string): string | undefined;
   /** Book mode: is this topic part of the same book? */
   inBook?(absTopic: string): boolean;
+  /**
+   * Kept conditions: attribute name for content with these madcap:conditions (glossary entries;
+   * elements come marked with data-flare-cond from preprocessing). Undefined → not conditional.
+   */
+  conditionMark?(value: string | undefined): string | undefined;
+  /**
+   * Topics that books include (kept conditions): paths start at the output root through
+   * {flare-root}, the title carries the topic id, and variables are left to the book.
+   */
+  sharedTopic?: boolean;
+}
+
+/** Wrap AsciiDoc lines so they only appear when the attribute is not set. */
+export function ifndefWrap(name: string, text: string): string {
+  return `ifndef::${name}[]\n${text}\nendif::${name}[]`;
 }
 
 /** Attributes written into every document header. */
@@ -114,6 +129,8 @@ interface Block {
   text: string;
   admon?: string;
   label?: string;
+  /** Kept condition around `inner` (text is the wrapped form). */
+  cond?: { name: string; inner: Block[] };
 }
 
 interface Ctx {
@@ -132,6 +149,8 @@ interface Ctx {
   b?: boolean;
   i?: boolean;
   m?: boolean;
+  /** Text that must stay on one line (titles, terms, link text): no ifndef lines inside. */
+  oneLine?: boolean;
   /** When set, anchors are collected here instead of being emitted inline. */
   anchors?: string[];
   /** Number of enclosing dropdowns (their titles become headings one level deeper). */
@@ -239,15 +258,30 @@ export class FlareAsciiDocConverter {
     const rootRel = '../'.repeat(this.env.outDocRel.split('/').length - 1);
 
     const h: string[] = [];
-    if (this.env.book) h.push(`[#${this.env.topicIdFor(this.env.docPath)}]`);
+    if (this.env.book || this.env.sharedTopic) h.push(`[#${this.env.topicIdFor(this.env.docPath)}]`);
     h.push(`= ${title}`);
-    if (!this.env.book) {
+    if (this.env.sharedTopic) {
+      // included by the books of several targets: the book sets flare-book, flare-root and the variables
+      h.push(...STANDARD_HEADER);
+      if (this.usesKbd) h.push(':experimental:');
+      h.push('ifndef::flare-book[]', `:flare-root: ${rootRel}`);
+      if (this.used.size && !this.env.inlineVariables) h.push('include::{flare-root}_variables.adoc[]');
+      h.push('endif::flare-book[]');
+    } else if (!this.env.book) {
       h.push(...STANDARD_HEADER);
       if (this.usesKbd) h.push(':experimental:');
       if (this.used.size && !this.env.inlineVariables) h.push(`include::${rootRel}_variables.adoc[]`);
     }
 
-    const adoc = (h.join('\n') + '\n' + (bodyText ? '\n' + bodyText + '\n' : '')).replace(/[ \t]+$/gm, '');
+    let adoc = (h.join('\n') + '\n' + (bodyText ? '\n' + bodyText + '\n' : '')).replace(/[ \t]+$/gm, '');
+    // a list item, admonition or cell that starts with conditional text needs content on its first line
+    adoc = adoc.replace(
+      /^(\s*(?:[*.]{1,5}|-|\d+\.|[a-zA-Z]\.|[ivxIVX]+\)|(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION):|[\d.+]*a?[|!]|.+::))\n(?=ifndef::)/gm,
+      '$1 {empty}\n',
+    );
+    // a list continuation (+) belongs inside the condition: left outside, it would attach whatever
+    // follows to the list item once the conditional block is left out
+    adoc = adoc.replace(/^\+\n(ifndef::[\w-]+\[\])$/gm, '$1\n+');
     return { adoc, title, usedVariables: this.used, resources: this.resources, warnings: this.warnings };
   }
 
@@ -283,7 +317,12 @@ export class FlareAsciiDocConverter {
       if (!isEl(n) || this.isDropped(n)) continue;
       if (this.isBlock(n)) {
         flush();
-        out.push(...this.block(n, ctx));
+        const cond = n.attribs['data-flare-cond'];
+        const bs = this.block(n, ctx);
+        if (cond && bs.length) {
+          const kind = bs.every((b) => b.kind === 'list') ? 'list' : 'block';
+          out.push({ kind, text: ifndefWrap(cond, joinBlocks(bs)), cond: { name: cond, inner: bs } });
+        } else out.push(...bs);
       } else run.push(n);
     }
     flush();
@@ -301,7 +340,11 @@ export class FlareAsciiDocConverter {
       }
       const next = bs[i + 1];
       if (!next || next.kind === 'label') continue;
-      res.push(this.admonition(b.admon!, [next], b.label));
+      // "Note:" before conditional content: the whole box is conditional (no empty box where it is left out)
+      if (next.cond) {
+        const box = this.admonition(b.admon!, next.cond.inner, b.label);
+        res.push({ kind: 'block', text: ifndefWrap(next.cond.name, box.text) });
+      } else res.push(this.admonition(b.admon!, [next], b.label));
       i++;
     }
     return res;
@@ -390,7 +433,7 @@ export class FlareAsciiDocConverter {
   }
 
   private glossary(el: Element, ctx: Ctx): Block[] {
-    const dropped = conditionFilter(this.env);
+    const dropped = this.env.conditionMark ? () => false : conditionFilter(this.env);
     const entries = (this.env.glossary ?? [])
       .filter((e) => !dropped(e.conditions))
       .sort((a, b) => a.terms[0].localeCompare(b.terms[0], undefined, { sensitivity: 'base' }));
@@ -417,7 +460,8 @@ export class FlareAsciiDocConverter {
       bs.forEach((b, k) => {
         s += k === 0 && b.kind === 'para' ? ` ${b.text}` : `\n+\n${b.text}`;
       });
-      group.push(s);
+      const cond = this.env.conditionMark?.(e.conditions);
+      group.push(cond ? ifndefWrap(cond, s) : s);
     }
     flush();
     return out;
@@ -446,7 +490,8 @@ export class FlareAsciiDocConverter {
     let b: Block | null = null;
     if (meaningful.length === 1 && isEl(meaningful[0]) && meaningful[0].tagName === 'img') {
       const img = this.image(meaningful[0], true);
-      if (img) b = { kind: 'block', text: (idA ? idA + '\n' : '') + img };
+      const cond = meaningful[0].attribs['data-flare-cond'];
+      if (img) b = { kind: 'block', text: (idA ? idA + '\n' : '') + (cond ? ifndefWrap(cond, img) : img) };
     } else {
       const text = this.para(kids, ctx);
       if (text || idA) b = { kind: 'para', text: idA + text };
@@ -475,7 +520,7 @@ export class FlareAsciiDocConverter {
     const tagLevel = Number(el.tagName[1]);
     const anchors: string[] = [];
     if (el.attribs.id) anchors.push(this.env.anchorFor(this.env.docPath, el.attribs.id));
-    const text = this.para(el.children, { ...ctx, anchors }).replace(/ \+\n/g, ' ').replace(/^\{empty\}(?!\.)/, '');
+    const text = this.para(el.children, { ...ctx, anchors, oneLine: true }).replace(/ \+\n/g, ' ').replace(/^\{empty\}(?!\.)/, '');
     const ids = anchors.filter((a) => !this.emittedIds.has(a));
     ids.forEach((a) => this.emittedIds.add(a));
 
@@ -525,9 +570,11 @@ export class FlareAsciiDocConverter {
     // Collect items. Flare tolerates content directly inside <ol>/<ul>; it belongs
     // to the preceding item (that is how it is rendered).
     const items: AnyNode[][] = [];
+    const itemCond: (string | undefined)[] = [];
     const pre: AnyNode[] = [];
     for (const c of el.children) {
       if (isEl(c) && c.tagName === 'li') {
+        itemCond[items.length] = c.attribs['data-flare-cond'];
         const nodes = [...c.children];
         if (c.attribs.id) {
           const a = this.anchor(c.attribs.id);
@@ -559,7 +606,7 @@ export class FlareAsciiDocConverter {
       else if (lst === 'square' || lst === 'circle') attrs.push(lst);
     }
 
-    const rendered = items.map((nodes) => {
+    const rendered = items.map((nodes, itemNo) => {
       let bs = this.blocks(nodes, sub);
       // Content after a nested list must climb back to this item. Root items use
       // an "ancestor list continuation" (empty line before +); deeper items wrap the
@@ -596,7 +643,8 @@ export class FlareAsciiDocConverter {
         attached = true;
         afterList = false;
       });
-      return s;
+      const cond = itemCond[itemNo];
+      return cond ? ifndefWrap(cond, s) : s;
     });
 
     const text = (attrs.length ? `[${attrs.join(',')}]\n` : '') + rendered.join('\n');
@@ -616,7 +664,7 @@ export class FlareAsciiDocConverter {
       if (!isEl(c)) continue;
       if (c.tagName === 'dt') {
         if (term !== null) lines.push(`${term}::`);
-        term = this.para(c.children, ctx).replace(/ \+\n/g, ' ');
+        term = this.para(c.children, { ...ctx, oneLine: true }).replace(/ \+\n/g, ' ');
       } else if (c.tagName === 'dd') {
         const bs = this.blocks(c.children, { ...ctx, nested: true, lvl: ctx.lvl + 1 });
         let s = `${term ?? '{empty}'}::`;
@@ -652,7 +700,7 @@ export class FlareAsciiDocConverter {
     if (ctx.table >= 2) {
       // AsciiDoc supports one level of table nesting; flatten deeper ones.
       return rows
-        .map((r) => cellsOf(r.tr).map((c) => this.para(c.children, ctx)).filter(Boolean).join(' – '))
+        .map((r) => cellsOf(r.tr).map((c) => this.para(c.children, { ...ctx, oneLine: true })).filter(Boolean).join(' – '))
         .filter(Boolean)
         .map((text) => ({ kind: 'para' as const, text }));
     }
@@ -698,7 +746,7 @@ export class FlareAsciiDocConverter {
     const lines: string[] = [];
     const caption = findChild(el, 'caption');
     if (caption) {
-      const cap = this.para(caption.children, ctx);
+      const cap = this.para(caption.children, { ...ctx, oneLine: true });
       if (cap) lines.push('.' + cap);
     }
     lines.push(`[${hasHeader ? '%header,' : ''}cols="${spec}"]`);
@@ -707,6 +755,8 @@ export class FlareAsciiDocConverter {
     rows.forEach((r, ri) => {
       if (ri > 0) lines.push('');
       const isHead = ri === 0 && hasHeader;
+      const rowCond = r.tr.attribs['data-flare-cond'];
+      if (rowCond) lines.push(`ifndef::${rowCond}[]`);
       for (const c of cellsOf(r.tr)) {
         const cs = span(c, 'colspan');
         const rs = span(c, 'rowspan');
@@ -718,6 +768,7 @@ export class FlareAsciiDocConverter {
         else if (isHead) lines.push(`${cspec}${sep} ${bs.map((b) => b.text.replace(/\n+/g, ' ')).join(' ')}`);
         else lines.push(`${cspec}a${sep}\n${joinBlocks(bs)}`);
       }
+      if (rowCond) lines.push(`endif::${rowCond}[]`);
     });
     lines.push(`${sep}===`);
     return [{ kind: 'block', text: lines.join('\n') }];
@@ -745,7 +796,7 @@ export class FlareAsciiDocConverter {
 
   private codeSnippet(el: Element, ctx: Ctx): Block[] {
     const { code, lang, linenums, caption } = codeSnippetInfo(el);
-    const title = caption ? this.para(caption.children, ctx).replace(/ \+\n/g, ' ') : '';
+    const title = caption ? this.para(caption.children, { ...ctx, oneLine: true }).replace(/ \+\n/g, ' ') : '';
     return this.codeBlock(code, lang, linenums, title, ctx);
   }
 
@@ -781,7 +832,7 @@ export class FlareAsciiDocConverter {
 
   private collapsible(headNodes: AnyNode[], bodyNodes: AnyNode[], ctx: Ctx): Block[] {
     const anchors: string[] = [];
-    let title = this.para(headNodes, { ...ctx, anchors, nested: true }).replace(/ \+\n/g, ' ').replace(/^\{empty\}(?!\.)/, '');
+    let title = this.para(headNodes, { ...ctx, anchors, nested: true, oneLine: true }).replace(/ \+\n/g, ' ').replace(/^\{empty\}(?!\.)/, '');
     const ids = anchors.filter((a) => !this.emittedIds.has(a));
     ids.forEach((a) => this.emittedIds.add(a));
     if (!title) title = 'Details';
@@ -815,7 +866,7 @@ export class FlareAsciiDocConverter {
     const cap = findChild(el, 'figcaption');
     const rest = el.children.filter((c) => c !== cap);
     const bs = this.blocks(rest, ctx);
-    const title = cap ? this.para(cap.children, ctx).replace(/ \+\n/g, ' ') : '';
+    const title = cap ? this.para(cap.children, { ...ctx, oneLine: true }).replace(/ \+\n/g, ' ') : '';
     if (title && bs.length) bs[0] = { ...bs[0], text: `.${title}\n${bs[0].text.replace(/^image:(?!:)/, 'image::')}` };
     return bs;
   }
@@ -829,6 +880,7 @@ export class FlareAsciiDocConverter {
    */
   private localTarget(abs: string): string {
     const rel = relPosix(this.env.contentRoot, abs);
+    if (this.env.sharedTopic && !rel.startsWith('..')) return '{flare-root}' + rel;
     return this.env.book && !rel.startsWith('..') ? rel : relPosix(this.docDir, abs);
   }
 
@@ -881,7 +933,30 @@ export class FlareAsciiDocConverter {
   // inline level
 
   private para(nodes: AnyNode[], ctx: Ctx): string {
-    return this.finalize(this.inline(nodes, ctx), ctx);
+    let t = this.finalize(this.inline(nodes, ctx), ctx);
+    if (t.includes('\uE0F1')) {
+      // Kept conditions inside running text: ifndef/endif on lines of their own. A line break reads as
+      // a space, so text glued to the conditional part ("(see X)." around X) goes into both branches.
+      t = t.replace(
+        /([^\s\uE0F0-\uE0F4]*)\uE0F0([\w-]+)\uE0F1([\s\S]*?)\uE0F2\2\uE0F1([^\s\uE0F0-\uE0F4]*)/g,
+        (m, pre: string, name: string, body: string, post: string) => {
+          // glued where the conditional text itself has no space at that side ("job" + " or process" + ",");
+          // then the words on both sides go into both branches, so neither branch gets a stray space
+          const glued = (pre && !/^\s/.test(body)) || (post && !/\s$/.test(body));
+          if (!glued) return m;
+          return `\uE0F0${name}\uE0F1${pre}${body}${post}\uE0F2${name}\uE0F1\uE0F3${name}\uE0F1${pre}${post}\uE0F4${name}\uE0F1`;
+        },
+      );
+      t = t
+        .replace(/[ \t]*\uE0F0([\w-]+)\uE0F1[ \t]*/g, '\nifndef::$1[]\n')
+        .replace(/[ \t]*\uE0F2([\w-]+)\uE0F1[ \t]*/g, '\nendif::$1[]\n')
+        .replace(/[ \t]*\uE0F3([\w-]+)\uE0F1[ \t]*/g, '\nifdef::$1[]\n')
+        .replace(/[ \t]*\uE0F4([\w-]+)\uE0F1[ \t]*/g, '\nendif::$1[]\n')
+        .replace(/\nifdef::([\w-]+)\[\]\n\nendif::\1\[\]\n/g, '\n')
+        .replace(/\n{2,}/g, '\n')
+        .replace(/\n+$/, '');
+    }
+    return t;
   }
 
   private inline(nodes: AnyNode[], ctx: Ctx): string {
@@ -907,7 +982,15 @@ export class FlareAsciiDocConverter {
     if (!isEl(n) || this.isDropped(n)) return '';
     const t = n.tagName;
     const idPrefix = n.attribs.id && t !== 'a' ? this.inlineAnchor(n.attribs.id, ctx) : '';
-    return idPrefix + this.inlineEl(n, t, ctx);
+    const out = idPrefix + this.inlineEl(n, t, ctx);
+    const cond = n.attribs['data-flare-cond'];
+    if (!cond || !out.trim()) return out;
+    if (ctx.oneLine || ctx.inLink) {
+      this.warnings.push(`Conditional text kept without condition (${cond}) in a title, term or link text: ${rawText([n]).trim().slice(0, 60)}`);
+      return out;
+    }
+    // own lines: ifndef/endif are line directives
+    return this.raw('verb', `\uE0F0${cond}\uE0F1`) + out + this.raw('verb', `\uE0F2${cond}\uE0F1`);
   }
 
   private inlineAnchor(name: string, ctx: Ctx): string {
@@ -1044,7 +1127,7 @@ export class FlareAsciiDocConverter {
       const id = this.env.anchorFor(this.env.docPath, name);
       const generated = n.tagName === 'madcap:xref' ? this.env.xrefTextFor?.(this.env.docPath, name) : undefined;
       if (generated) text = lit(generated).replace(/\uE029/g, RB_ESC);
-      out = text ? `<<${id},${text}>>` : `<<${id}>>`;
+      out = text ? `<<${id},${text.replace(/\uE02E/g, '\uE029')}>>` : `<<${id}>>`; // ] needs no escape in <<…>>
     } else if (isExternalUrl(href)) {
       out = this.urlMacro(href, text);
     } else {
@@ -1058,7 +1141,7 @@ export class FlareAsciiDocConverter {
           const id = this.env.anchorFor(p, frag);
           const generated = n.tagName === 'madcap:xref' ? this.env.xrefTextFor?.(p, frag) : undefined;
           if (generated) text = lit(generated).replace(/\uE029/g, RB_ESC);
-          out = text ? `<<${id},${text}>>` : `<<${id}>>`;
+          out = text ? `<<${id},${text.replace(/\uE02E/g, '\uE029')}>>` : `<<${id}>>`; // ] needs no escape in <<…>>
         } else {
           // Flare regenerates MadCap:xref text from the target at build time
           const generated = n.tagName === 'madcap:xref' ? this.env.xrefTextFor?.(p, frag || undefined) : undefined;
@@ -1068,7 +1151,12 @@ export class FlareAsciiDocConverter {
             // inside the book: internal reference; topics outside the book stay plain text
             if (!this.env.inBook?.(p)) return lead + text + trail;
             const id = frag ? this.env.anchorFor(p, frag) : this.env.topicIdFor(p);
-            out = text ? `<<${id},${text}>>` : `<<${id}>>`;
+            out = text ? `<<${id},${text.replace(/\uE02E/g, '\uE029')}>>` : `<<${id}>>`; // ] needs no escape in <<…>>
+          } else if (this.env.sharedTopic) {
+            // from the output root, so that books including both topics turn it into an internal reference
+            const target = this.env.outRelFor?.(p) ?? relPosix(this.env.contentRoot, p).replace(/\.html?$/i, '.adoc');
+            const id = frag ? this.env.anchorFor(p, frag) : this.env.topicIdFor(p);
+            out = this.raw('verb', `xref:{flare-root}${target}#${id}[`) + text + ']';
           } else {
             const renamed = this.env.outRelFor?.(p);
             let target = renamed
