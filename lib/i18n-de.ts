@@ -33,6 +33,9 @@ export const de: Record<string, string> = {
   'Keep conditions': 'Bedingungen erhalten',
   'Topics are written once; conditional content keeps its condition (AsciiDoc: ifndef/endif, each book sets the attributes; Writerside: instance filters, one instance per target or TOC).':
     'Topics werden einmal geschrieben; bedingter Inhalt behält seine Bedingung (AsciiDoc: ifndef/endif, jedes Buch setzt die Attribute; Writerside: Instanzfilter, eine Instanz pro Target oder TOC).',
+  'Snippets as separate files': 'Snippets als eigene Dateien',
+  'Snippet blocks are written once and included (AsciiDoc: include::, Writerside: include element). Snippets with headings, anchors or links, and snippets inside lists or tables, are inserted in place.':
+    'Snippet-Blöcke werden einmal geschrieben und eingebunden (AsciiDoc: include::, Writerside: include-Element). Snippets mit Überschriften, Ankern oder Links sowie Snippets in Listen und Tabellen werden an Ort und Stelle eingefügt.',
   "Each target's conditions, master TOC and variables apply; the result of every target goes into its own folder.":
     'Pro Target gelten dessen Bedingungen, Haupt-TOC und Variablen; das Ergebnis jedes Targets landet in einem eigenen Ordner.',
   'Copy images': 'Bilder kopieren',

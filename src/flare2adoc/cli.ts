@@ -19,6 +19,8 @@
  *   --list-targets         list the project's targets and exit
  *   --keep-conditions      keep conditions: AsciiDoc ifndef/endif (books set the attributes), Writerside
  *                          <if instance> (one instance per target or TOC); topics once, in one folder
+ *   --snippet-files        write snippet blocks as files (AsciiDoc: _snippets/ + include::, Writerside: snippets
+ *                          library + <include>) instead of repeating them in every topic
  *   --validate             render every result with Asciidoctor and report problems
  */
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
@@ -75,6 +77,7 @@ const opts = {
   collapsible: flags.has('--collapsible'),
   renameFiles: flags.has('--rename'),
   keepConditions: flags.has('--keep-conditions'),
+  snippetFiles: flags.has('--snippet-files'),
 };
 
 const useTargets = flags.has('--targets') || targetNames.length > 0;

@@ -66,6 +66,13 @@ export interface Flare2AdocOptions {
   keepConditions?: boolean;
   /** With keepConditions: the books to write, e.g. one per Flare target. */
   bookTargets?: BookTarget[];
+  /**
+   * Write snippet blocks (MadCap:snippetBlock) as files in _snippets/ and include them with
+   * include::…[] instead of repeating the content in every topic. Snippets that contain headings,
+   * anchors, dropdowns or links to other topics, snippets used inside lists, tables or boxes and inline
+   * snippets (snippetText) are still inserted in place.
+   */
+  snippetFiles?: boolean;
   /** Copy referenced images/videos/files into the output (default true). */
   copyResources?: boolean;
   /** Additionally copy every image/media file below the content root, used or not (default false). */
@@ -178,8 +185,8 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
   };
   const topicConditions = new Map<string, string | undefined>();
   const loadOpts = keep
-    ? { knownConditions: options.knownConditions, markCondition, warn: (m: string) => report.warnings.push(m) }
-    : { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
+    ? { knownConditions: options.knownConditions, markCondition, snippetFiles: options.snippetFiles, warn: (m: string) => report.warnings.push(m) }
+    : { snippetFiles: options.snippetFiles, excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors (anchor ids must be unique when topics are combined into a book)
@@ -276,7 +283,38 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     includeConditions: options.includeConditions,
     conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     ...(keep ? { sharedTopic: true, conditionMark: markCondition } : {}),
+    snippetRef,
   });
+  // snippet files: converted when a topic first includes them
+  const snippetOut = new Map<string, { rel: string; used: Set<string> }>();
+  const snippetRef = options.snippetFiles
+    ? (abs: string) => {
+        const hit = snippetOut.get(abs);
+        if (hit) return hit;
+        let rel = relPosix(project.contentRoot, abs);
+        if (rel.startsWith('..')) rel = basename(abs);
+        rel = '_snippets/' + rel.replace(/\.[^./]+$/, '') + '.adoc';
+        const entry = { rel, used: new Set<string>() };
+        snippetOut.set(abs, entry);
+        const prev = current;
+        current = abs;
+        const res = new FlareAsciiDocConverter({
+          ...envFor(abs),
+          docPath: abs,
+          outDocRel: rel,
+          snippetFile: true,
+          snippetRef,
+          fallbackTitle: basename(abs),
+        }).convert(loadDoc(abs, loadOpts).body);
+        current = prev;
+        res.usedVariables.forEach((v) => entry.used.add(v));
+        res.resources.forEach((r) => resources.add(r));
+        const file = join(outDir, rel);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, res.adoc, 'utf8');
+        return entry;
+      }
+    : undefined;
   active.forEach((f, idx) => {
     options.onProgress?.(idx, active.length, f);
     current = f;
@@ -353,7 +391,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
           inBook,
         };
         return new FlareAsciiDocConverter(env).convert(loadDoc(f, loadOpts).body).adoc;
-      }, conditionFilter(options));
+      }, conditionFilter(options), snippetOut.size > 0);
       if (book) report.books.push(book);
     }
   }
@@ -373,6 +411,7 @@ function buildBook(
   usesVars: boolean,
   convertForBook: (file: string, inBook: (p: string) => boolean) => string,
   dropped?: (conditions: string | undefined) => boolean,
+  flareRoot = false,
 ): string | null {
   const name = basename(tocFile, extname(tocFile));
   const resolveTitle = (t: string | undefined) =>
@@ -408,6 +447,7 @@ function buildBook(
 
   // 2. write the book
   const lines: string[] = [`= ${name}`, ...STANDARD_HEADER, ':doctype: book', ':toc: left', ':toclevels: 3', ':experimental:'];
+  if (flareRoot) lines.push(':flare-root:'); // snippet files refer to images from the output root
   if (usesVars) lines.push('include::_variables.adoc[]');
   lines.push('');
   const inBook = (p: string) => members.has(p);
