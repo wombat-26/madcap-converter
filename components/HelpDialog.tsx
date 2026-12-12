@@ -46,8 +46,8 @@ function HelpEnglish() {
               <p>
                 Without a Flare licence the situation is worse: all you can reuse is the published output, with every
                 variable already replaced by its value and the single-source structure gone. This app reads the Flare{' '}
-                <em>source</em> instead and keeps that structure: variables stay variables, snippets are resolved, conditions
-                can be filtered, the TOCs become books or instance trees.
+                <em>source</em> instead and keeps that structure: variables stay variables, snippets are inserted into the topics, conditions
+                can be filtered or kept, the TOCs become books or instance trees.
               </p>
             </section>
 
@@ -89,7 +89,12 @@ function HelpEnglish() {
                 </li>
                 <li>
                   <strong>Keep conditions:</strong> with <em>Keep conditions</em> the topics are written once and conditional content keeps
-                  its condition: AsciiDoc ifndef/endif with one book per target (or TOC), Writerside instance filters with one instance per target (or TOC).
+                  its condition: AsciiDoc ifndef/endif with one book per target (or TOC), Writerside instance filters with one instance per target (or TOC). This includes conditions on selected text within a paragraph and inside snippets.
+                </li>
+                <li>
+                  <strong>Snippets as separate files:</strong> block snippets are written once (AsciiDoc: <code>_snippets/</code> with <code>include::</code>,
+                  Writerside: a topic file with a <code>&lt;snippet&gt;</code> and an <code>&lt;include&gt;</code>). Snippets with headings, anchors or links to other topics,
+                  snippets inside lists or tables and inline snippets stay inserted in place.
                 </li>
                 <li>
                   <strong>Convert:</strong> the result downloads as a ZIP named after the project or document.
@@ -159,7 +164,7 @@ function HelpGerman() {
                 Ohne Flare-Lizenz ist es noch schwieriger: Weiterverwenden lässt sich nur die veröffentlichte Ausgabe, in
                 der jede Variable schon durch ihren Wert ersetzt und die Single-Source-Struktur verloren ist. Diese App
                 liest stattdessen die Flare-<em>Quellen</em> und erhält diese Struktur: Variablen bleiben Variablen,
-                Snippets werden aufgelöst, Bedingungen lassen sich filtern, aus den Inhaltsverzeichnissen werden Bücher
+                Snippets werden in die Topics eingefügt, Bedingungen lassen sich filtern oder erhalten, aus den Inhaltsverzeichnissen werden Bücher
                 bzw. Instanzen.
               </p>
             </section>
@@ -204,6 +209,12 @@ function HelpGerman() {
                 <li>
                   <strong>Bedingungen erhalten:</strong> Mit <em>Bedingungen erhalten</em> werden die Topics einmal geschrieben, und bedingter Inhalt
                   behält seine Bedingung: AsciiDoc mit ifndef/endif und einem Buch pro Target (oder TOC), Writerside mit Instanzfiltern und einer Instanz pro Target (oder TOC).
+                  Das gilt auch für Bedingungen auf markiertem Text im Absatz und in Snippets.
+                </li>
+                <li>
+                  <strong>Snippets als eigene Dateien:</strong> Snippet-Blöcke werden einmal geschrieben (AsciiDoc: <code>_snippets/</code> mit <code>include::</code>,
+                  Writerside: eine Topic-Datei mit <code>&lt;snippet&gt;</code> und ein <code>&lt;include&gt;</code>). Snippets mit Überschriften, Ankern oder Links auf andere Topics,
+                  Snippets in Listen oder Tabellen und Inline-Snippets bleiben an Ort und Stelle eingefügt.
                 </li>
                 <li>
                   <strong>Konvertieren:</strong> Das Ergebnis wird als ZIP heruntergeladen, benannt nach Projekt bzw. Dokument.

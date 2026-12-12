@@ -30,6 +30,12 @@ export interface LoadOptions {
    * attribute name here are marked with `data-flare-cond` (the writer emits ifndef/endif).
    */
   markCondition?: (value: string | undefined) => string | undefined;
+  /**
+   * Keep snippet blocks as references: a MadCap:snippetBlock whose content is self-contained becomes
+   * `<flare:snippet data-src="…">` (the content stays inside as fallback), so a writer can include a
+   * snippet file instead of repeating the content.
+   */
+  snippetFiles?: boolean;
   warn?: (msg: string) => void;
 }
 
@@ -135,6 +141,14 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
   const $ = parseHtml(html);
   const all = $('*').toArray() as Element[];
   const htmlEl = all.find((e) => e.tagName === 'html');
+  // conditions written as CSS in a style attribute (style="mc-conditions: 'Set.Tag'") count like madcap:conditions
+  for (const el of all) {
+    const st = el.attribs.style;
+    if (!st || !/mc-conditions/i.test(st) || el.attribs['madcap:conditions']) continue;
+    const m = st.match(/mc-conditions\s*:\s*([^;]+)/i);
+    const tags = m ? [...m[1].matchAll(/'([^']*)'|"([^"]*)"|([^,\s'"][^,'"]*)/g)].map((x) => (x[1] ?? x[2] ?? x[3] ?? '').trim()).filter(Boolean) : [];
+    if (tags.length) el.attribs['madcap:conditions'] = tags.join(',');
+  }
   const topicConditions = htmlEl?.attribs['madcap:conditions'];
   const keep = !!opts.markCondition;
   const excluded = keep ? false : dropped(topicConditions);
@@ -202,6 +216,11 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
       const elems = kids.filter(isEl);
       if (elems.length === 1 && elems[0].tagName === 'p') kids = [...elems[0].children];
     }
+    if (opts.snippetFiles && el.tagName === 'madcap:snippetblock' && snippetIsSelfContained(snip)) {
+      const ref = $('<flare:snippet></flare:snippet>');
+      ref.attr('data-src', src).append(kids as any);
+      kids = ref.toArray();
+    }
     // kept conditions: of the snippet element and of the snippet file itself
     const marks = [el.attribs['data-flare-cond'], opts.markCondition?.(snip.topicConditions)].filter(Boolean) as string[];
     if (marks.length) {
@@ -239,6 +258,28 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
     (titleEl.length && titleEl.text().replace(/[\s\u00a0]+/g, ' ').trim()) ||
     null;
   return { path: abs, $, body, excluded, title, topicConditions };
+}
+
+/**
+ * A snippet can live in its own file when its content does not depend on where it is used: no headings,
+ * anchors or dropdowns (their ids and levels belong to the topic) and no links to other topics (those
+ * are written relative to the including document).
+ */
+export function snippetIsSelfContained(snip: LoadedDoc): boolean {
+  for (const e of snip.$('*').toArray() as Element[]) {
+    if (!snip.body || !isInside(e, snip.body)) continue;
+    const t = e.tagName;
+    if (/^h[1-6]$/.test(t) || t === 'madcap:dropdown' || t === 'madcap:expanding' || t === 'madcap:xref') return false;
+    if (e.attribs.id || (t === 'a' && e.attribs.name)) return false;
+    const href = t === 'a' ? e.attribs.href : undefined;
+    if (href && !isExternalUrl(href) && /\.html?(#|$)/i.test(href)) return false;
+  }
+  return true;
+}
+
+function isInside(el: Element, root: Element): boolean {
+  for (let p: Element | null = el; p; p = p.parent as Element | null) if (p === root) return true;
+  return false;
 }
 
 export function isTopicFile(p: string): boolean {

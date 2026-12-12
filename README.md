@@ -1,7 +1,7 @@
 # MadCap Converter
 
-Converts MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules, with variables,
-snippets, glossaries, conditions and tables of contents kept intact.
+Converts MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules: variables,
+glossaries, conditions and tables of contents are carried over, snippets are inserted where they are used or, optionally, written as separate files.
 
 I have been working on this tool since 2024. This is its first public release (December 2026).
 
@@ -56,7 +56,8 @@ npm run build && npm start   # production build
    *Include*, *Exclude* or left without a setting; the dialog says which Flare rule applies. Presets select the
    project's matching tags, for example *Draft* selects `Status.Draft`.
 4. Options: *One output per Flare target* (shown when the project has `.fltar` files, see *Targets*) and
-   *Keep conditions* (topics once, conditions kept as `ifndef` or instance filters, see *Keeping conditions*).
+   *Keep conditions* (topics once, conditions kept as `ifndef` or instance filters, see *Keeping conditions*)
+   and *Snippets as separate files* (block snippets written once and included).
 5. The result downloads as a ZIP named after the project or document.
 
 Other inputs: a single topic or Word document (**Single File**), or pasted HTML (**Text Input**).
@@ -96,6 +97,7 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 | `--include <Set.Tag>` | Include a condition tag (repeatable). Rules as in Flare, see *Conditions* below. |
 | `--targets` / `--target <Name>` | One output folder per Flare target (all, or the named ones); see *Targets* below. |
 | `--list-targets` | Print the project's targets (type, master TOC, condition expression) and exit. |
+| `--snippet-files` | Write block snippets once as files and include them (AsciiDoc `_snippets/` with `include::`, Writerside `<snippet>` topic files with `<include>`) instead of repeating them. |
 | `--keep-conditions` | Keep conditions: topics once; AsciiDoc `ifndef`/`endif` with a book per target, Writerside instance filters with an instance per target. See *Keeping conditions*. |
 | `--inline-variables` | Write variable values instead of references. |
 | `--rename` | Name output files after the topic title, links included. |
@@ -140,10 +142,15 @@ missing in the Flare source become comments.
 
 ## What it handles
 
-* **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively.
+* **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively, and with their
+  conditions: inside the snippet, on the snippet file and on the element that inserts it. The snippet content is
+  inserted into each topic, or (*Snippets as separate files*, `--snippet-files`) written once and included:
+  block snippets as `_snippets/….adoc` with `include::` in AsciiDoc, as `<snippet>` in their own topic file with
+  `<include from=… element-id=…/>` in Writerside.
 * **Variables** from `Project/VariableSets/*.flvar`; DateTime variables are filled with the build date.
 * **Conditions** with Flare's rules for a target (Basic and Advanced mode), on elements, snippets, whole topics,
-  glossary entries and TOC entries; resolved by default, or kept (see *Keeping conditions*):
+  glossary entries and TOC entries, also on selected text within a paragraph (`MadCap:conditionalText`) and as
+  `mc-conditions` in a style attribute; resolved by default, or kept (see *Keeping conditions*):
   * no tag set: everything is converted;
   * tags excluded (with or without included tags): tags without a setting stay;
   * only included tags, none excluded: every other tag counts as excluded;
@@ -212,7 +219,8 @@ out/
 
 Inline conditional text gets the directives on lines of their own; where the text is glued to a neighbouring
 word or punctuation (`job<cond> or process</cond>,`), both variants are written (`ifndef` and `ifdef`) so
-neither shows a stray space. Rendered with Asciidoctor, every book shows the same text as the resolved
+neither shows a stray space. Inside bold, italic or code the formatting stays complete in both variants
+(`*Bold web*` / `*Bold*`). Rendered with Asciidoctor, every book shows the same text as the resolved
 conversion of its target: checked on 29 target books of 8 real Flare projects. 25 are identical; the other 4
 differ only in the two cases noted under *Known limitations* (conditional text in a heading, links to a topic
 the target leaves out).
@@ -240,6 +248,11 @@ topics of the project are written. The Writerside builder itself was not run.
 What the converter cannot do (yet), so you know where manual work remains.
 
 ### Flare projects
+
+* **Snippets are inserted by default:** each topic gets its own copy of the snippet text. With
+  `--snippet-files` block snippets become files, except those that contain headings, anchors, dropdowns or links
+  to other topics, those used inside lists, tables or boxes, and inline snippets (`snippetText`); these stay
+  inserted. The Writerside include has not been run through the Writerside builder.
 * **Targets (`.fltar`) are read only for what decides the content:** condition expression, master TOC and
   variable overrides. Skins, page layouts, stylesheets and output formats do not apply to AsciiDoc or
   Writerside. Without `--targets` (or the web switch) targets are ignored and one selection applies to the
