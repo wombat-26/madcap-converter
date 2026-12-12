@@ -92,6 +92,11 @@ function HelpEnglish() {
                   its condition: AsciiDoc ifndef/endif with one book per target (or TOC), Writerside instance filters with one instance per target (or TOC). This includes conditions on selected text within a paragraph and inside snippets.
                 </li>
                 <li>
+                  <strong>Snippets as separate files:</strong> block snippets are written once (AsciiDoc: <code>_snippets/</code> with <code>include::</code>,
+                  Writerside: a topic file with a <code>&lt;snippet&gt;</code> and an <code>&lt;include&gt;</code>). Snippets with headings, anchors or links to other topics,
+                  snippets inside lists or tables and inline snippets stay inserted in place.
+                </li>
+                <li>
                   <strong>Convert:</strong> the result downloads as a ZIP named after the project or document.
                 </li>
               </ol>
@@ -205,6 +210,11 @@ function HelpGerman() {
                   <strong>Bedingungen erhalten:</strong> Mit <em>Bedingungen erhalten</em> werden die Topics einmal geschrieben, und bedingter Inhalt
                   behält seine Bedingung: AsciiDoc mit ifndef/endif und einem Buch pro Target (oder TOC), Writerside mit Instanzfiltern und einer Instanz pro Target (oder TOC).
                   Das gilt auch für Bedingungen auf markiertem Text im Absatz und in Snippets.
+                </li>
+                <li>
+                  <strong>Snippets als eigene Dateien:</strong> Snippet-Blöcke werden einmal geschrieben (AsciiDoc: <code>_snippets/</code> mit <code>include::</code>,
+                  Writerside: eine Topic-Datei mit <code>&lt;snippet&gt;</code> und ein <code>&lt;include&gt;</code>). Snippets mit Überschriften, Ankern oder Links auf andere Topics,
+                  Snippets in Listen oder Tabellen und Inline-Snippets bleiben an Ort und Stelle eingefügt.
                 </li>
                 <li>
                   <strong>Konvertieren:</strong> Das Ergebnis wird als ZIP heruntergeladen, benannt nach Projekt bzw. Dokument.

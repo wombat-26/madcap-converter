@@ -100,6 +100,13 @@ export interface ConvertEnv {
    * {flare-root}, the title carries the topic id, and variables are left to the book.
    */
   sharedTopic?: boolean;
+  /**
+   * Snippet files: the output file of a snippet block (relative to the output root) and the variables
+   * it uses; undefined → the snippet content is written in place.
+   */
+  snippetRef?(absSnippet: string): { rel: string; used: Set<string> } | undefined;
+  /** This document is a snippet file: body only, paths from {flare-root} like a shared topic. */
+  snippetFile?: boolean;
 }
 
 /** Wrap AsciiDoc lines so they only appear when the attribute is not set. */
@@ -238,6 +245,7 @@ export class FlareAsciiDocConverter {
   private lastHeading = 0;
   private olEnd: Record<number, number> = {};
   private emittedIds = new Set<string>();
+  private snippetIncluded = false;
   private readonly docDir: string;
 
   constructor(private env: ConvertEnv) {
@@ -252,9 +260,12 @@ export class FlareAsciiDocConverter {
       this.finalizeText(lit(this.env.fallbackTitle || basename(this.env.docPath, extname(this.env.docPath))));
     // A first paragraph that only repeats the title (e.g. <p class="GlossaryPrintHead">GLOSSARY</p>
     // in a topic without <h1>) would show the title twice.
-    if (!this.docTitle && blocks[0]?.kind === 'para' && blocks[0].text.trim().toLowerCase() === title.trim().toLowerCase())
+    if (!this.docTitle && !this.env.snippetFile && blocks[0]?.kind === 'para' && blocks[0].text.trim().toLowerCase() === title.trim().toLowerCase())
       blocks.shift();
     const bodyText = joinBlocks(blocks);
+    if (this.env.snippetFile) {
+      return { adoc: bodyText.replace(/[ \t]+$/gm, '') + '\n', title, usedVariables: this.used, resources: this.resources, warnings: this.warnings };
+    }
     const rootRel = '../'.repeat(this.env.outDocRel.split('/').length - 1);
 
     const h: string[] = [];
@@ -270,6 +281,7 @@ export class FlareAsciiDocConverter {
     } else if (!this.env.book) {
       h.push(...STANDARD_HEADER);
       if (this.usesKbd) h.push(':experimental:');
+      if (this.snippetIncluded) h.push(`:flare-root: ${rootRel}`);
       if (this.used.size && !this.env.inlineVariables) h.push(`include::${rootRel}_variables.adoc[]`);
     }
 
@@ -390,6 +402,15 @@ export class FlareAsciiDocConverter {
         return this.glossary(el, ctx);
       case 'div':
         return this.div(el, ctx);
+      case 'flare:snippet': {
+        const src = el.attribs['data-src'];
+        const ref = !ctx.nested && src ? this.env.snippetRef?.(src) : undefined;
+        if (!ref) return this.blocks(el.children, ctx);
+        ref.used.forEach((v) => this.used.add(v));
+        this.snippetIncluded = true;
+        const from = posix.dirname(this.env.book ? 'x' : this.env.outDocRel);
+        return [{ kind: 'block', text: `include::${posix.relative(from, ref.rel)}[]` }];
+      }
     }
     if (this.isVideo(el)) return this.video(el);
     return this.withId(el, this.blocks(el.children, ctx));
@@ -880,7 +901,7 @@ export class FlareAsciiDocConverter {
    */
   private localTarget(abs: string): string {
     const rel = relPosix(this.env.contentRoot, abs);
-    if (this.env.sharedTopic && !rel.startsWith('..')) return '{flare-root}' + rel;
+    if ((this.env.sharedTopic || this.env.snippetFile) && !rel.startsWith('..')) return '{flare-root}' + rel;
     return this.env.book && !rel.startsWith('..') ? rel : relPosix(this.docDir, abs);
   }
 
@@ -1191,7 +1212,7 @@ export class FlareAsciiDocConverter {
             if (!this.env.inBook?.(p)) return lead + text + trail;
             const id = frag ? this.env.anchorFor(p, frag) : this.env.topicIdFor(p);
             out = text ? `<<${id},${text.replace(/\uE02E/g, '\uE029')}>>` : `<<${id}>>`; // ] needs no escape in <<…>>
-          } else if (this.env.sharedTopic) {
+          } else if (this.env.sharedTopic || this.env.snippetFile) {
             // from the output root, so that books including both topics turn it into an internal reference
             const target = this.env.outRelFor?.(p) ?? relPosix(this.env.contentRoot, p).replace(/\.html?$/i, '.adoc');
             const id = frag ? this.env.anchorFor(p, frag) : this.env.topicIdFor(p);

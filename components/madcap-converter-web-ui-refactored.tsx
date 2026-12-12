@@ -99,6 +99,8 @@ export default function MadCapConverterWebUI() {
   const [useTargets, setUseTargets] = useState(false)
   // AsciiDoc: keep conditions as ifndef/endif instead of resolving them
   const [keepConditions, setKeepConditions] = useState(false)
+  // snippet blocks as separate files (AsciiDoc include::, Writerside <include>)
+  const [snippetFiles, setSnippetFiles] = useState(false)
   const hasTargets = files.some(f => /\.fltar$/i.test(relativePathOf(f)))
   // Preflight warnings modal state
   const [preflightWarnings, setPreflightWarnings] = useState<string[]>([])
@@ -427,6 +429,7 @@ export default function MadCapConverterWebUI() {
         recursive,
         useTargets: useTargets && hasTargets,
         keepConditions,
+        snippetFiles,
         excludeConditions: selectedExcludeConditions,
         includeConditions: selectedIncludeConditions,
       }))
@@ -761,6 +764,15 @@ export default function MadCapConverterWebUI() {
                         </div>
                         <p className="text-xs text-muted-foreground">
                           {t('Topics are written once; conditional content keeps its condition (AsciiDoc: ifndef/endif, each book sets the attributes; Writerside: instance filters, one instance per target or TOC).')}
+                        </p>
+                      </div>
+                      <div className="col-span-2 space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <Switch id="snippet-files" checked={snippetFiles} onCheckedChange={setSnippetFiles} />
+                          <Label htmlFor="snippet-files">{t('Snippets as separate files')}</Label>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {t('Snippet blocks are written once and included (AsciiDoc: include::, Writerside: include element). Snippets with headings, anchors or links, and snippets inside lists or tables, are inserted in place.')}
                         </p>
                       </div>
                   </div>
