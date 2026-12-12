@@ -192,6 +192,14 @@ describe('flare2adoc', () => {
     expect(res.adoc).toContain('xref:Other.adoc[Other] and xref:./@-Mention.adoc[Mention]');
   });
 
+  it('takes a plain label paragraph in a note box as its label (no extra "Note" line)', () => {
+    const res = convertTopicHtml('<html><body><h1>T</h1><div class="note"><p>Note</p><p>Body text.</p></div><div class="warning"><p>Hinweis:</p><p>Warn text.</p></div><div class="note"><p>Note that this stays.</p></div></body></html>');
+    expect(res.adoc).toContain('NOTE: Body text.');
+    expect(res.adoc).toContain('NOTE: Warn text.'); // the label word decides the type, as for other labels
+    expect(res.adoc).toContain('NOTE: Note that this stays.');
+    expect(res.adoc).not.toMatch(/^Note$/m);
+  });
+
   it('escapes text that looks like an attribute reference, also with umlauts', () => {
     const res = convertTopicHtml('<html><body><h1>T</h1><p>~{Sprachkürzel}Bezeichnung and {EN}</p></body></html>');
     expect(res.adoc).toContain('~\\{Sprachkürzel}Bezeichnung and \\{EN}');

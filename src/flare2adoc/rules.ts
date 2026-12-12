@@ -7,6 +7,7 @@ import type { AnyNode, Element } from 'domhandler';
 import { classes, isEl, isText, isWsText, rawText, styleProp } from './util';
 
 export const BLOCK_TAGS = new Set([
+  'flare:condblock',
   'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ol', 'ul', 'dl', 'table', 'pre', 'blockquote', 'hr',
   'figure', 'madcap:dropdown', 'madcap:codesnippet', 'madcap:pagebreak', 'madcap:glossaryproxy', 'section', 'article', 'aside',
   'header', 'footer', 'nav', 'main',
@@ -183,6 +184,16 @@ export function takeContainerLabel(el: Element, type: string): { type: string; l
       if (lab.byWord && lab.type !== type) el.attribs['data-flare-type'] = type = lab.type;
       detach(lab.node);
       if (holder !== el && !holder.children.some((c) => !(isText(c) && isWsText(c)))) detach(holder);
+    } else if (holder !== el) {
+      // a plain first paragraph that is only the label word: <div class="note"><p>Note</p><p>…</p></div>
+      const txt = rawText(holder.children).replace(/[\s\u00a0]+/g, ' ').trim();
+      const word = txt.match(/^([\p{L}]+)\s*:?$/u);
+      const t = word && LABEL_WORDS[word[1].toLowerCase()];
+      if (t) {
+        label = word![1];
+        if (t !== type) el.attribs['data-flare-type'] = type = t;
+        detach(holder);
+      }
     }
   }
   el.attribs['data-flare-label'] = label;

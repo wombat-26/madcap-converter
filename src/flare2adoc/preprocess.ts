@@ -25,6 +25,11 @@ export interface LoadOptions {
   conditionExpression?: string;
   /** Tags defined in the project's tag sets; other tags on content are ignored, as in Flare. */
   knownConditions?: string[];
+  /**
+   * Keep conditions instead of resolving them: nothing is removed; elements whose conditions get an
+   * attribute name here are marked with `data-flare-cond` (the writer emits ifndef/endif).
+   */
+  markCondition?: (value: string | undefined) => string | undefined;
   warn?: (msg: string) => void;
 }
 
@@ -34,6 +39,8 @@ export interface LoadedDoc {
   body: Element;
   /** Topic-level conditions are excluded → the whole topic should be skipped. */
   excluded: boolean;
+  /** madcap:conditions of the topic itself (on <html>). */
+  topicConditions?: string;
   /** <title> or first <h1> text, if any. */
   title: string | null;
 }
@@ -128,10 +135,18 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
   const $ = parseHtml(html);
   const all = $('*').toArray() as Element[];
   const htmlEl = all.find((e) => e.tagName === 'html');
-  const excluded = dropped(htmlEl?.attribs['madcap:conditions']);
+  const topicConditions = htmlEl?.attribs['madcap:conditions'];
+  const keep = !!opts.markCondition;
+  const excluded = keep ? false : dropped(topicConditions);
 
   // 1. conditions
-  if (filtering) {
+  if (keep) {
+    for (const el of all) {
+      if (el.tagName === 'html' || el.tagName === 'col' || !el.parent) continue;
+      const name = opts.markCondition!(el.attribs['madcap:conditions']);
+      if (name) el.attribs['data-flare-cond'] = name;
+    }
+  } else if (filtering) {
     for (const el of all) {
       if (el.tagName === 'html' || !el.parent) continue;
       if (dropped(el.attribs['madcap:conditions'])) $(el).remove();
@@ -187,6 +202,17 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
       const elems = kids.filter(isEl);
       if (elems.length === 1 && elems[0].tagName === 'p') kids = [...elems[0].children];
     }
+    // kept conditions: of the snippet element and of the snippet file itself
+    const marks = [el.attribs['data-flare-cond'], opts.markCondition?.(snip.topicConditions)].filter(Boolean) as string[];
+    if (marks.length) {
+      let wrapped: AnyNode[] = kids;
+      for (const m of marks) {
+        const w = $(el.tagName === 'madcap:snippettext' ? '<flare:cond></flare:cond>' : '<flare:condblock></flare:condblock>');
+        w.attr('data-flare-cond', m).append(wrapped as any);
+        wrapped = w.toArray();
+      }
+      kids = wrapped;
+    }
     $(el).replaceWith(kids as any);
   }
 
@@ -212,7 +238,7 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
     (h1.length && rawText(h1.toArray()).replace(/[\s\u00a0]+/g, ' ').trim()) ||
     (titleEl.length && titleEl.text().replace(/[\s\u00a0]+/g, ' ').trim()) ||
     null;
-  return { path: abs, $, body, excluded, title };
+  return { path: abs, $, body, excluded, title, topicConditions };
 }
 
 export function isTopicFile(p: string): boolean {

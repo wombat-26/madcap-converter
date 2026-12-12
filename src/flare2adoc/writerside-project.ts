@@ -10,7 +10,9 @@
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, resolve } from 'path';
 import { walkMedia, walkTopics } from './files';
-import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
+import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type ConditionOptions, type LoadedDoc } from './preprocess';
+import { conditionAttribute } from './conditions';
+import type { BookTarget } from './index';
 import { loadConditionTags, loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type TocEntry } from './project';
 import { fsPath, nfc, relPosix, slug, writersideId } from './util';
 import { loadTargets, optionsForTarget, selectTargets, targetFolders, targetToc, type FlareTarget } from './targets';
@@ -32,6 +34,14 @@ export interface WritersideProjectOptions {
   tocs?: string[];
   /** Variable values that replace the project's ("Set.Name" → value), e.g. from a target. */
   variableOverrides?: Map<string, string>;
+  /**
+   * Keep conditions as instance filters: every topic is written once, content that an instance leaves
+   * out gets `<if instance="!…">` (or `instance="!…"` on list items and table rows), and each
+   * instance lists only its topics. Without bookTargets there is one instance per TOC.
+   */
+  keepConditions?: boolean;
+  /** With keepConditions: the instances to write, e.g. one per Flare target. */
+  bookTargets?: BookTarget[];
   /** Copy referenced images/videos (default true). */
   copyResources?: boolean;
   /** Also copy every image/media file of the project, used or not (default false). */
@@ -73,13 +83,27 @@ export function writersideVarNames(variables: Map<string, string>): Map<string, 
 }
 
 /** v.list document (all variables, or only those in `only`, by Flare name). */
-export function renderVList(variables: Map<string, string>, varNames: Map<string, string>, only?: Set<string>): string {
+export function renderVList(
+  variables: Map<string, string>,
+  varNames: Map<string, string>,
+  only?: Set<string>,
+  /** instance id → values that differ in that instance */
+  perInstance?: Map<string, Map<string, string>>,
+): string {
   const vars = [...variables.entries()].filter(([k]) => !only || only.has(k)).sort(([a], [b]) => a.localeCompare(b));
+  const line = (k: string, v: string, instance?: string) =>
+    `    <var name="${xml(varNames.get(k) ?? k)}" value="${xml(v.replace(/\r?\n/g, ' ').trim())}"${instance ? ` instance="${xml(instance)}"` : ''}/>`;
+  const extra: string[] = [];
+  for (const [id, values] of perInstance ?? []) {
+    for (const [k, v] of [...values.entries()].sort(([a], [b]) => a.localeCompare(b)))
+      if (variables.get(k) !== v && (!only || only.has(k))) extra.push(line(k, v, id));
+  }
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<!DOCTYPE vars SYSTEM "https://resources.jetbrains.com/writerside/1.0/vars.dtd">',
     '<vars>',
-    ...vars.map(([k, v]) => `    <var name="${xml(varNames.get(k) ?? k)}" value="${xml(v.replace(/\r?\n/g, ' ').trim())}"/>`),
+    ...vars.map(([k, v]) => line(k, v)),
+    ...extra,
     '</vars>',
     '',
   ].join('\n');
@@ -111,7 +135,47 @@ export function convertProjectToWriterside(input: string, outDir: string, option
     missingMedia: [],
     warnings: [],
   };
-  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m: string) => report.warnings.push(m) };
+  // instance ids (also needed up front for kept conditions)
+  const instanceIds = new Set<string>();
+  const instanceId = (name: string) => {
+    const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
+    let id = (words.length > 1 ? words.map((w) => w[0]).join('') : slug(name).replace(/-/g, '')).toLowerCase() || 'help';
+    if (id.length < 2) id = slug(name).replace(/-/g, '') || 'help';
+    let n = id;
+    for (let i = 2; instanceIds.has(n); i++) n = `${id}${i}`;
+    instanceIds.add(n);
+    return n;
+  };
+
+  // kept conditions: content that some instance drops is marked; the filter names those instances
+  const keep = !!options.keepConditions && options.instances !== false;
+  const bookTargets: BookTarget[] = keep
+    ? options.bookTargets ??
+      selectTocs(project, options.tocs).map((toc) => ({
+        name: basename(toc, extname(toc)),
+        toc,
+        conditions: { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression },
+      }))
+    : [];
+  const targetIds = bookTargets.map((t) => instanceId(t.name));
+  const targetFilters = bookTargets.map((t) => conditionFilter({ ...t.conditions, knownConditions: options.knownConditions }));
+  const combos = new Map<string, string>();
+  const markCondition = (value: string | undefined): string | undefined => {
+    if (!value?.trim() || !targetFilters.some((f) => f(value))) return undefined;
+    const name = conditionAttribute(value);
+    combos.set(name, value);
+    return name;
+  };
+  /** instance="…" for content with this mark: the instances that leave it out, negated. */
+  const instanceFilter = (name: string): string | undefined => {
+    const value = combos.get(name);
+    const ids = targetIds.filter((_, i) => targetFilters[i](value));
+    return ids.length ? '!' + ids.join(',') : undefined;
+  };
+  const topicConditions = new Map<string, string | undefined>();
+  const loadOpts = keep
+    ? { knownConditions: options.knownConditions, markCondition, warn: (m: string) => report.warnings.push(m) }
+    : { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors
   const titles = new Map<string, string>();
@@ -130,6 +194,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
       continue;
     }
     active.push(f);
+    topicConditions.set(f, doc.topicConditions);
     titles.set(f, doc.title || basename(f, extname(f)));
     anchorTextOf.set(f, anchorTexts(doc));
   }
@@ -195,6 +260,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
       includeConditions: options.includeConditions,
       conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
       collapsible: options.collapsible,
+      ...(keep ? { instanceFilter, conditionMark: markCondition } : {}),
     };
     const res = new FlareWritersideConverter(env).convert(loadDoc(f, loadOpts).body);
     const out = join(outDir, 'topics', report.topicFiles.get(f)!);
@@ -217,23 +283,15 @@ export function convertProjectToWriterside(input: string, outDir: string, option
     }
   }
 
-  // variables
-  writeFileSync(join(outDir, 'v.list'), renderVList(project.variables, varNames), 'utf8');
+  // variables (kept conditions: values that differ per instance as instance="…" entries)
+  const perInstance = new Map<string, Map<string, string>>();
+  bookTargets.forEach((t, i) => t.variables?.size && perInstance.set(targetIds[i], t.variables));
+  writeFileSync(join(outDir, 'v.list'), renderVList(project.variables, varNames, undefined, perInstance), 'utf8');
 
-  // instances: one per Flare TOC, or one with all topics
-  const instanceIds = new Set<string>();
-  const instanceId = (name: string) => {
-    const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
-    let id = (words.length > 1 ? words.map((w) => w[0]).join('') : slug(name).replace(/-/g, '')).toLowerCase() || 'help';
-    if (id.length < 2) id = slug(name).replace(/-/g, '') || 'help';
-    let n = id;
-    for (let i = 2; instanceIds.has(n); i++) n = `${id}${i}`;
-    instanceIds.add(n);
-    return n;
-  };
+  // instances: one per Flare TOC (or target), or one with all topics
   const trees: { id: string; file: string }[] = [];
-  const writeTree = (name: string, body: string[], start: string) => {
-    const id = instanceId(name);
+  const writeTree = (name: string, body: string[], start: string, fixedId?: string) => {
+    const id = fixedId ?? instanceId(name);
     const file = `${id}.tree`;
     writeFileSync(
       join(outDir, file),
@@ -256,9 +314,11 @@ export function convertProjectToWriterside(input: string, outDir: string, option
     report.instances.push(join(outDir, file));
   };
 
-  const dropped = conditionFilter(options);
+  const runs: { name: string; toc: string; dropped: (c: string | undefined) => boolean; id?: string }[] = keep
+    ? bookTargets.map((t, i) => ({ name: t.name, toc: t.toc, dropped: targetFilters[i], id: targetIds[i] }))
+    : selectTocs(project, options.tocs).map((toc) => ({ name: basename(toc, extname(toc)), toc, dropped: conditionFilter(options) }));
   if (options.instances !== false && project.tocs.length) {
-    for (const toc of selectTocs(project, options.tocs)) {
+    for (const { name, toc, dropped, id } of runs) {
       const used = new Set<string>();
       let start = '';
       const resolveTitle = (t: string | undefined) =>
@@ -274,7 +334,8 @@ export function convertProjectToWriterside(input: string, outDir: string, option
             lines.push(...walk(parseToc(link, project, dropped), depth), ...walk(e.children, depth));
             continue;
           }
-          const file = link && isTopicFile(link) ? report.topicFiles.get(link) : undefined;
+          const file =
+            link && isTopicFile(link) && !(keep && dropped(topicConditions.get(link))) ? report.topicFiles.get(link) : undefined;
           if (file && !used.has(file)) {
             used.add(file);
             if (!start) start = file;
@@ -295,7 +356,8 @@ export function convertProjectToWriterside(input: string, outDir: string, option
         return lines;
       };
       const body = walk(parseToc(toc, project, dropped), 1);
-      if (start) writeTree(basename(toc, extname(toc)), body, start);
+      if (start) writeTree(name, body, start, id);
+      else if (keep) report.warnings.push(`instance "${name}": no topics in its TOC`);
     }
   }
   if (!trees.length && report.topicFiles.size) {
@@ -418,6 +480,51 @@ export function convertProjectTargetsToWriterside(
   if (!all.length) warnings.push('The project has no targets (Project/Targets/*.fltar).');
   if (options.targetNames?.length && chosen.length < options.targetNames.length) {
     warnings.push(`Not all requested targets exist; available: ${all.map((t) => t.name).join(', ') || '(none)'}`);
+  }
+  if (options.keepConditions) {
+    // one module: shared topics, one instance per target
+    const knownConditions = options.knownConditions ?? loadConditionTags(project.root);
+    const out = resolve(outDir);
+    const books: BookTarget[] = [];
+    const runOf = new Map<string, WritersideTargetRun>();
+    for (const target of chosen) {
+      warnings.push(...target.warnings);
+      const run: WritersideTargetRun = { target, outDir: out };
+      targets.push(run);
+      const { toc, note } = targetToc(target, project);
+      if (note) warnings.push(note);
+      if (!toc) {
+        run.skippedReason = 'no TOC';
+        continue;
+      }
+      const opts = optionsForTarget(target, { ...options, knownConditions }, toc);
+      const conditions: ConditionOptions = {
+        excludeConditions: opts.excludeConditions,
+        includeConditions: opts.includeConditions,
+        conditionExpression: opts.conditionExpression,
+      };
+      if (!tocTopicLinks(toc, project, conditionFilter({ ...conditions, knownConditions })).length) {
+        run.skippedReason = 'master TOC has no topics';
+        continue;
+      }
+      books.push({ name: target.name, toc, conditions, variables: target.variables });
+      runOf.set(target.name, run);
+    }
+    if (books.length) {
+      const shared = convertProjectToWriterside(input, out, {
+        ...options,
+        knownConditions,
+        keepConditions: true,
+        bookTargets: books,
+        instances: true,
+        excludeConditions: undefined,
+        includeConditions: undefined,
+        conditionExpression: undefined,
+        variableOverrides: undefined,
+      });
+      for (const b of books) runOf.get(b.name)!.report = shared;
+    }
+    return { projectRoot: project.root, targets, warnings };
   }
   const folders = targetFolders(chosen);
   for (const target of chosen) {

@@ -30,6 +30,9 @@ export const de: Record<string, string> = {
   'Preserve folder structure': 'Ordnerstruktur beibehalten',
   'Rename files (remove spaces)': 'Dateien umbenennen (ohne Leerzeichen)',
   'One output per Flare target': 'Eine Ausgabe pro Flare-Target',
+  'Keep conditions': 'Bedingungen erhalten',
+  'Topics are written once; conditional content keeps its condition (AsciiDoc: ifndef/endif, each book sets the attributes; Writerside: instance filters, one instance per target or TOC).':
+    'Topics werden einmal geschrieben; bedingter Inhalt behält seine Bedingung (AsciiDoc: ifndef/endif, jedes Buch setzt die Attribute; Writerside: Instanzfilter, eine Instanz pro Target oder TOC).',
   "Each target's conditions, master TOC and variables apply; the result of every target goes into its own folder.":
     'Pro Target gelten dessen Bedingungen, Haupt-TOC und Variablen; das Ergebnis jedes Targets landet in einem eigenen Ordner.',
   'Copy images': 'Bilder kopieren',

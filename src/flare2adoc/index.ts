@@ -9,7 +9,8 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, relative, resolve } from 'path';
 import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
-import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type LoadedDoc } from './preprocess';
+import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type ConditionOptions, type LoadedDoc } from './preprocess';
+import { conditionAttribute } from './conditions';
 import { loadConditionTags, loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
 import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
 import { walkMedia, walkTopics } from './files';
@@ -57,6 +58,14 @@ export interface Flare2AdocOptions {
   tocs?: string[];
   /** Variable values that replace the project's ("Set.Name" → value), e.g. from a target. */
   variableOverrides?: Map<string, string>;
+  /**
+   * Keep conditions instead of resolving them: every topic is written once, conditional content is
+   * wrapped in ifndef/endif, and each book includes the topics and sets the attributes of its
+   * target. Without bookTargets there is one book per TOC with this run's conditions.
+   */
+  keepConditions?: boolean;
+  /** With keepConditions: the books to write, e.g. one per Flare target. */
+  bookTargets?: BookTarget[];
   /** Copy referenced images/videos/files into the output (default true). */
   copyResources?: boolean;
   /** Additionally copy every image/media file below the content root, used or not (default false). */
@@ -113,6 +122,14 @@ function variablesFile(vars: Map<string, string>): string {
 
 // ---------------------------------------------------------------------------
 
+/** A book written with kept conditions: its TOC, conditions and variable values. */
+export interface BookTarget {
+  name: string;
+  toc: string;
+  conditions: ConditionOptions;
+  variables?: Map<string, string>;
+}
+
 export function convertProject(input: string, outDir: string, options: Flare2AdocOptions = {}): ProjectReport {
   clearCache();
   const project = loadProject(input);
@@ -141,7 +158,28 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     missingResources: [],
     warnings: [],
   };
-  const loadOpts = { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
+  // kept conditions: content that some book drops gets an attribute; books set the ones of their target
+  const keep = !!options.keepConditions;
+  const bookTargets: BookTarget[] = keep
+    ? options.bookTargets ??
+      selectTocs(project, options.tocs).map((toc) => ({
+        name: basename(toc, extname(toc)),
+        toc,
+        conditions: { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression },
+      }))
+    : [];
+  const bookFilters = bookTargets.map((t) => conditionFilter({ ...t.conditions, knownConditions: options.knownConditions }));
+  const combos = new Map<string, string>();
+  const markCondition = (value: string | undefined): string | undefined => {
+    if (!value?.trim() || !bookFilters.some((f) => f(value))) return undefined;
+    const name = conditionAttribute(value);
+    combos.set(name, value);
+    return name;
+  };
+  const topicConditions = new Map<string, string | undefined>();
+  const loadOpts = keep
+    ? { knownConditions: options.knownConditions, markCondition, warn: (m: string) => report.warnings.push(m) }
+    : { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
     warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors (anchor ids must be unique when topics are combined into a book)
@@ -163,6 +201,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
       continue;
     }
     active.push(f);
+    topicConditions.set(f, doc.topicConditions);
     titles.set(f, doc.title || basename(f, extname(f)));
     const texts = anchorTexts(doc);
     anchorTextOf.set(f, texts);
@@ -236,6 +275,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     excludeConditions: options.excludeConditions,
     includeConditions: options.includeConditions,
     conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
+    ...(keep ? { sharedTopic: true, conditionMark: markCondition } : {}),
   });
   active.forEach((f, idx) => {
     options.onProgress?.(idx, active.length, f);
@@ -297,7 +337,13 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     }
   }
 
-  if (options.books !== false) {
+  if (keep && options.books !== false) {
+    bookTargets.forEach((t, i) => {
+      const book = buildSharedBook(t, project, titles, outRelOf, topicConditions, bookFilters[i], combos, outDir, usesVars);
+      if (book) report.books.push(book);
+      else report.warnings.push(`book "${t.name}": no topics in its TOC`);
+    });
+  } else if (options.books !== false) {
     for (const toc of selectTocs(project, options.tocs)) {
       const book = buildBook(toc, project, titles, outDir, usesVars, (f, inBook) => {
         current = f;
@@ -511,6 +557,76 @@ export function renderGlossaryDocument(
   return glossary.format === 'book-appendix' ? res.adoc.replace(/^= (.*)$/m, '[appendix]\n== $1') : res.adoc;
 }
 
+/**
+ * Book for kept conditions: includes the shared topic files and sets the attributes of the
+ * conditions its target drops (plus its variable values), so `ifndef::…[]` in the topics hides
+ * exactly what Flare leaves out of that target.
+ */
+function buildSharedBook(
+  target: BookTarget,
+  project: FlareProject,
+  titles: Map<string, string>,
+  outRelOf: Map<string, string>,
+  topicConditions: Map<string, string | undefined>,
+  dropped: (conditions: string | undefined) => boolean,
+  combos: Map<string, string>,
+  outDir: string,
+  usesVars: boolean,
+): string | null {
+  const resolveTitle = (t: string | undefined) =>
+    (t || '').replace(/\[%=([\w.]+)%\]/g, (_, v) => target.variables?.get(v) ?? project.variables.get(v) ?? '').trim();
+  type Item = { kind: 'topic'; file: string; depth: number } | { kind: 'heading'; title: string; depth: number };
+  const items: Item[] = [];
+  const members = new Set<string>();
+  const seenTocs = new Set<string>([target.toc]);
+  const walk = (entries: TocEntry[], depth: number) => {
+    for (const e of entries) {
+      const link = e.link;
+      if (link && extname(link).toLowerCase() === '.fltoc' && existsSync(link) && !seenTocs.has(link)) {
+        seenTocs.add(link);
+        walk(parseToc(link, project, dropped), depth);
+        walk(e.children, depth + 1);
+      } else if (link && isTopicFile(link) && titles.has(link) && !members.has(link) && !dropped(topicConditions.get(link))) {
+        members.add(link);
+        items.push({ kind: 'topic', file: link, depth });
+        walk(e.children, depth + 1);
+      } else {
+        const title = /System\.LinkedTitle/.test(e.title || '') ? '' : resolveTitle(e.title);
+        if (title && e.children.length) {
+          items.push({ kind: 'heading', title, depth });
+          walk(e.children, depth + 1);
+        } else walk(e.children, depth);
+      }
+    }
+  };
+  walk(parseToc(target.toc, project, dropped), 1);
+  if (!members.size) return null;
+
+  const lines: string[] = [`= ${target.name}`, ...STANDARD_HEADER, ':doctype: book', ':toc: left', ':toclevels: 3', ':experimental:'];
+  lines.push('// the topics are included: paths start here, variables come from this book', ':flare-book:', ':flare-root:');
+  if (usesVars) lines.push('include::_variables.adoc[]');
+  if (target.variables?.size) {
+    lines.push('// variable values of this target');
+    for (const line of variablesFile(target.variables).split('\n').slice(2)) if (line) lines.push(line);
+  }
+  const drops = [...combos.entries()].filter(([, value]) => dropped(value)).map(([name]) => name).sort();
+  if (drops.length) {
+    lines.push('// conditional content this target leaves out (ifndef::…[] in the topics)');
+    for (const name of drops) lines.push(`:${name}: ${combos.get(name)!.replace(/\s+/g, ' ').trim()}`);
+  }
+  lines.push('');
+  for (const it of items) {
+    if (it.kind === 'heading') {
+      lines.push(`${'='.repeat(Math.min(it.depth + 1, 6))} ${it.title}`, '');
+      continue;
+    }
+    lines.push(`include::${outRelOf.get(it.file)}[leveloffset=+${it.depth}]`, '');
+  }
+  const file = join(outDir, `book-${slug(target.name)}.adoc`);
+  writeFileSync(file, lines.join('\n'), 'utf8');
+  return file;
+}
+
 // ---------------------------------------------------------------------------
 // Targets
 
@@ -519,6 +635,8 @@ export interface TargetRun {
   /** Folder of this target's output (below the output folder). */
   outDir: string;
   report?: ProjectReport;
+  /** Kept conditions: this target's book (all targets share one report and folder). */
+  book?: string;
   /** Why nothing was written for this target. */
   skippedReason?: string;
 }
@@ -547,6 +665,7 @@ export function convertProjectTargets(
   if (options.targetNames?.length && chosen.length < options.targetNames.length) {
     report.warnings.push(`Not all requested targets exist; available: ${all.map((t) => t.name).join(', ') || '(none)'}`);
   }
+  if (options.keepConditions) return convertTargetsKeepingConditions(input, outDir, options, project, chosen, report);
   const folders = targetFolders(chosen);
   for (const target of chosen) {
     report.warnings.push(...target.warnings);
@@ -568,3 +687,64 @@ export function convertProjectTargets(
   }
   return report;
 }
+
+/**
+ * Kept conditions: one conversion, topics written once with ifndef/endif, one book per target
+ * (`book-<target>.adoc`) that includes them and sets the target's attributes and variables.
+ */
+function convertTargetsKeepingConditions(
+  input: string,
+  outDir: string,
+  options: Flare2AdocOptions,
+  project: FlareProject,
+  chosen: FlareTarget[],
+  report: TargetsReport,
+): TargetsReport {
+  const knownConditions = options.knownConditions ?? loadConditionTags(project.root);
+  const out = resolve(outDir);
+  const books: BookTarget[] = [];
+  const runOf = new Map<string, TargetRun>();
+  for (const target of chosen) {
+    report.warnings.push(...target.warnings);
+    const run: TargetRun = { target, outDir: out };
+    report.targets.push(run);
+    const { toc, note } = targetToc(target, project);
+    if (note) report.warnings.push(note);
+    if (!toc) {
+      run.skippedReason = 'no TOC';
+      continue;
+    }
+    const opts = optionsForTarget(target, { ...options, knownConditions }, toc);
+    const conditions: ConditionOptions = {
+      excludeConditions: opts.excludeConditions,
+      includeConditions: opts.includeConditions,
+      conditionExpression: opts.conditionExpression,
+    };
+    if (!tocTopicLinks(toc, project, conditionFilter({ ...conditions, knownConditions })).length) {
+      run.skippedReason = 'master TOC has no topics';
+      continue;
+    }
+    books.push({ name: target.name, toc, conditions, variables: target.variables });
+    runOf.set(target.name, run);
+  }
+  if (!books.length) return report;
+  const shared = convertProject(input, out, {
+    ...options,
+    knownConditions,
+    keepConditions: true,
+    bookTargets: books,
+    books: true,
+    excludeConditions: undefined,
+    includeConditions: undefined,
+    conditionExpression: undefined,
+    variableOverrides: undefined,
+  });
+  for (const b of books) {
+    const run = runOf.get(b.name)!;
+    run.report = shared;
+    run.book = shared.books.find((f) => basename(f) === `book-${slug(b.name)}.adoc`);
+    if (!run.book) run.skippedReason = 'no topics in its TOC';
+  }
+  return report;
+}
+
