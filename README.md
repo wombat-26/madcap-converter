@@ -1,7 +1,7 @@
 # MadCap Converter
 
-Converts MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules, with variables,
-snippets, glossaries, conditions and tables of contents kept intact.
+Converts MadCap Flare projects and Word documents into AsciiDoc books or Writerside help modules: variables,
+glossaries, conditions and tables of contents are carried over, snippets are inserted where they are used.
 
 I have been working on this tool since 2024. This is its first public release (December 2026).
 
@@ -140,10 +140,13 @@ missing in the Flare source become comments.
 
 ## What it handles
 
-* **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively.
+* **Snippets** (`snippetBlock`, `snippetText`) with their own relative paths, recursively, and with their
+  conditions: inside the snippet, on the snippet file and on the element that inserts it. The snippet content is
+  inserted into each topic; snippets are not written as separate files.
 * **Variables** from `Project/VariableSets/*.flvar`; DateTime variables are filled with the build date.
 * **Conditions** with Flare's rules for a target (Basic and Advanced mode), on elements, snippets, whole topics,
-  glossary entries and TOC entries; resolved by default, or kept (see *Keeping conditions*):
+  glossary entries and TOC entries, also on selected text within a paragraph (`MadCap:conditionalText`) and as
+  `mc-conditions` in a style attribute; resolved by default, or kept (see *Keeping conditions*):
   * no tag set: everything is converted;
   * tags excluded (with or without included tags): tags without a setting stay;
   * only included tags, none excluded: every other tag counts as excluded;
@@ -212,7 +215,8 @@ out/
 
 Inline conditional text gets the directives on lines of their own; where the text is glued to a neighbouring
 word or punctuation (`job<cond> or process</cond>,`), both variants are written (`ifndef` and `ifdef`) so
-neither shows a stray space. Rendered with Asciidoctor, every book shows the same text as the resolved
+neither shows a stray space. Inside bold, italic or code the formatting stays complete in both variants
+(`*Bold web*` / `*Bold*`). Rendered with Asciidoctor, every book shows the same text as the resolved
 conversion of its target: checked on 29 target books of 8 real Flare projects. 25 are identical; the other 4
 differ only in the two cases noted under *Known limitations* (conditional text in a heading, links to a topic
 the target leaves out).
@@ -240,6 +244,9 @@ topics of the project are written. The Writerside builder itself was not run.
 What the converter cannot do (yet), so you know where manual work remains.
 
 ### Flare projects
+
+* **Snippets are inserted, not kept:** each topic gets its own copy of the snippet text; there are no shared
+  snippet files (AsciiDoc `include::` partials, Writerside `<include>`) yet.
 * **Targets (`.fltar`) are read only for what decides the content:** condition expression, master TOC and
   variable overrides. Skins, page layouts, stylesheets and output formats do not apply to AsciiDoc or
   Writerside. Without `--targets` (or the web switch) targets are ignored and one selection applies to the

@@ -789,7 +789,21 @@ export class FlareWritersideConverter {
   }
 
   private mono(n: Element): string {
-    const raw = rawText(n.children).replace(/[\s ]+/g, ' ');
+    // kept conditions inside code: one code span per part, the conditional part in <if>
+    if (n.children.some((c) => isEl(c) && this.filterOf(c))) {
+      return n.children
+        .map((c) => {
+          const part = this.monoText(rawText([c]));
+          const filter = isEl(c) ? this.filterOf(c) : undefined;
+          return filter && part.trim() ? `<if instance="${attr(filter)}">${part}</if>` : part;
+        })
+        .join('');
+    }
+    return this.monoText(rawText(n.children));
+  }
+
+  private monoText(text: string): string {
+    const raw = text.replace(/[\s ]+/g, ' ');
     const m = raw.match(/^( *)(.*?)( *)$/)!;
     if (!m[2]) return raw ? ' ' : '';
     let fence = '`';
