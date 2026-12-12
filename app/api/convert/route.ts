@@ -6,7 +6,7 @@ import { z } from 'zod';
 // Request validation schema
 const ConvertRequestSchema = z.object({
   content: z.string(),
-  inputType: z.enum(['html', 'word', 'madcap']),
+  inputType: z.enum(['html', 'word', 'madcap']).default('html'),
   format: z.enum(['asciidoc', 'writerside-markdown']),
   options: z.object({
     preserveFormatting: z.boolean().optional(),
