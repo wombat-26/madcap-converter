@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   online ones, like a Flare print target.
 
 ### Fixed
+- Note boxes whose first paragraph is only the label word (`<div class="note"><p>Note</p>…`) showed the
+  word again as text; it is now the box label (AsciiDoc and Writerside).
+- Kept conditions: a picture alone in a paragraph lost its condition (both formats).
+- Books: a `]` in the text of a book-internal link (`<<id,text>>`) showed a stray backslash.
 - **Included conditions had no effect:** the dialog sent `includeConditions`, but the converter never applied
   them. They are now applied everywhere (elements, snippets, topic-level conditions, glossary entries, TOC
   entries). CLI: `--include Set.Tag`.
@@ -35,6 +39,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   target `include[PDF], exclude[Online Help]`; 97 % of the book's text lines found in Flare's PDF).
 
 ### Added
+- **Kept conditions (Writerside)**: one module, one instance per target or TOC; `<if instance="!…">` around
+  blocks and running text, `instance="!…"` on `<li>` / `<tr>` (lists and tables with conditional items are
+  written as XML), each `.tree` lists the topics of its target, target variable values as
+  `<var … instance="…"/>` in `v.list`. A "Note:" label followed by conditional content makes the whole box
+  conditional (both formats).
+- **Kept conditions (AsciiDoc)**: `--keep-conditions` / *Keep conditions* / option `keepConditions`.
+  Topics are written once with `ifndef::flare-drop-…[]` around content that a target (or the selection)
+  leaves out: blocks, list items, table rows, snippets, glossary entries and running text (glued neighbours
+  go into both `ifndef` and `ifdef` branches). One book per target (`book-<target>.adoc`) or per TOC includes
+  the topics with `leveloffset` and sets the attributes and variables of its target; paths and cross
+  references use `{flare-root}`, so topics render on their own and inside books. Tested by rendering:
+  each book shows the text of the resolved conversion (`tests/keep-conditions.test.ts`).
 - **Flare targets (`.fltar`)**: `src/flare2adoc/targets.ts` reads the condition expression, the TOC and
   variable overrides (`Name="Set/Name"`, DateTime values formatted). A target without a TOC uses the project's
   primary TOC, else the first TOC (MadCap help, "Primary TOC").
@@ -66,6 +82,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (timeouts with large projects); `ConditionAnalyzer` uses a regex instead of JSDOM.
 
 ### Removed
+- Leftovers from 2025: the MCP check in `/api/health` (now version and runtime only), the unused
+  `test-batch/` folder (sample files and ZIPs), `components/ui/checkbox.tsx`, `tests/setup.ts`, and the
+  library build settings in `tsconfig.json` (`outDir: build`, declarations).
+- Unused dependencies: `concurrently`, `html-validate`, `jsdom`, `turndown`, `uuid`, `w3c-html-validator`,
+  `@radix-ui/react-checkbox`, `adm-zip`, `form-data`, `msw`, `node-fetch`, `@types/glob`, `@types/jsdom`,
+  `@types/turndown`, `@types/uuid`.
 - Unused code and tests: placeholder pages `app/simple` and `app/test`, `/api/debug-flvar` with
   `flvar-parser.ts`, `/api/analyze-conditions` and `/api/formats` (the web app no longer calls them),
   `components/ui/textarea.tsx`, unused test fixtures and helpers, the Playwright tests from August 2025

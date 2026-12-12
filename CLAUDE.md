@@ -24,7 +24,6 @@ npm run test:coverage # Generate coverage report
 
 # Code Quality
 npm run lint          # ESLint checks
-npm audit fix --force # Security fixes
 ```
 
 ## Architecture
@@ -54,7 +53,10 @@ WritersideMarkdownConverter …) were removed in December 2026.
   `targets.ts` (`.fltar`: condition expression, TOC with Flare's fallback, variable overrides) → one folder per
   target; `conditions.ts`: Flare's include/exclude rules and the expression evaluator (and/or/not); tags not
   defined in `Project/ConditionTagSets/*.flcts` are ignored, as in Flare
-- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--include Set.Tag] [--collapsible] [--targets | --target Name] [--list-targets] [--validate]`
+- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--include Set.Tag] [--collapsible] [--targets | --target Name] [--list-targets] [--keep-conditions] [--validate]`
+- Kept conditions (`keepConditions`): preprocess marks `data-flare-cond`; AsciiDoc: topics once with
+  `ifndef::flare-drop-…[]`, books include topics and set the attributes (`buildSharedBook`); Writerside: one
+  module, `<if instance="!…">` / `instance` on `<li>`/`<tr>`, one `.tree` per target (`instanceFilter`)
 - Tests: `tests/flare2adoc.test.ts`, `tests/flare2adoc-writerside.test.ts` (fixture `tests/fixtures/flare2adoc-project`)
 
 **ConditionAnalyzer** (`src/core/services/condition-analyzer.ts`) – conditions found in an upload (condition dialog)
@@ -134,10 +136,3 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside  # Wr
 - **API Tests**: Test REST endpoints with real file conversions
 - **Component Tests**: React component behavior with jsdom
 - **Core Tests**: flare2adoc pipeline and services
-
-## Recent Critical Fixes
-
-1. **Progress Tracking**: Fixed .flsnp files inflating progress denominator
-2. **Variable Extraction**: Added missing variableFormat parameter
-3. **SSE Memory Leak**: Fixed useEffect dependency causing infinite reconnections
-4. **Duplicate Methods**: Resolved duplicate findMadCapProjectRoot implementations

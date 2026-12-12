@@ -97,6 +97,8 @@ export default function MadCapConverterWebUI() {
   const [recursive, setRecursive] = useState(true)
   // Flare targets (.fltar) in the dropped project: one output folder per target
   const [useTargets, setUseTargets] = useState(false)
+  // AsciiDoc: keep conditions as ifndef/endif instead of resolving them
+  const [keepConditions, setKeepConditions] = useState(false)
   const hasTargets = files.some(f => /\.fltar$/i.test(relativePathOf(f)))
   // Preflight warnings modal state
   const [preflightWarnings, setPreflightWarnings] = useState<string[]>([])
@@ -424,6 +426,7 @@ export default function MadCapConverterWebUI() {
         copyImages,
         recursive,
         useTargets: useTargets && hasTargets,
+        keepConditions,
         excludeConditions: selectedExcludeConditions,
         includeConditions: selectedIncludeConditions,
       }))
@@ -751,6 +754,15 @@ export default function MadCapConverterWebUI() {
                         </p>
                       </div>
                     )}
+                      <div className="col-span-2 space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <Switch id="keep-conditions" checked={keepConditions} onCheckedChange={setKeepConditions} />
+                          <Label htmlFor="keep-conditions">{t('Keep conditions')}</Label>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {t('Topics are written once; conditional content keeps its condition (AsciiDoc: ifndef/endif, each book sets the attributes; Writerside: instance filters, one instance per target or TOC).')}
+                        </p>
+                      </div>
                   </div>
                   
                   <div className="space-y-2">
