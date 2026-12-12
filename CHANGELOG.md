@@ -5,7 +5,7 @@ All notable changes to the MadCap Converter project will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0+42] - 2026-12-12
 
 ### Changed
 - **Conditions follow Flare's rules for a target** (MadCap help, "Associating Conditions With Targets"):
