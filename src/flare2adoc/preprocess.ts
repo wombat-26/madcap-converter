@@ -135,6 +135,14 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
   const $ = parseHtml(html);
   const all = $('*').toArray() as Element[];
   const htmlEl = all.find((e) => e.tagName === 'html');
+  // conditions written as CSS in a style attribute (style="mc-conditions: 'Set.Tag'") count like madcap:conditions
+  for (const el of all) {
+    const st = el.attribs.style;
+    if (!st || !/mc-conditions/i.test(st) || el.attribs['madcap:conditions']) continue;
+    const m = st.match(/mc-conditions\s*:\s*([^;]+)/i);
+    const tags = m ? [...m[1].matchAll(/'([^']*)'|"([^"]*)"|([^,\s'"][^,'"]*)/g)].map((x) => (x[1] ?? x[2] ?? x[3] ?? '').trim()).filter(Boolean) : [];
+    if (tags.length) el.attribs['madcap:conditions'] = tags.join(',');
+  }
   const topicConditions = htmlEl?.attribs['madcap:conditions'];
   const keep = !!opts.markCondition;
   const excluded = keep ? false : dropped(topicConditions);
