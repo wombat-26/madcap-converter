@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   online ones, like a Flare print target.
 
 ### Fixed
+- Kept conditions on selected text (AsciiDoc): inside bold, italic or code the formatting stays intact in both
+  branches (`*Bold web*` / `*Bold*`), empty marks are dropped; code with a conditional part becomes one code
+  span per part (also Writerside).
+- Conditions written as CSS in a style attribute (`style="mc-conditions: 'Set.Tag'"`) count like
+  `MadCap:conditions`.
 - Note boxes whose first paragraph is only the label word (`<div class="note"><p>Note</p>…`) showed the
   word again as text; it is now the box label (AsciiDoc and Writerside).
 - Kept conditions: a picture alone in a paragraph lost its condition (both formats).
@@ -34,11 +39,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Writerside instances: children of a TOC entry without title and topic were walked twice.
 
 ### Tests
+- `tests/snippet-files.test.ts`: snippet files in AsciiDoc (topics, books, kept conditions, targets) and Writerside; the
+  rendered text equals the inserted variant.
+- `tests/snippets-conditions.test.ts`: snippets in targets (conditions inside a snippet, on the snippet file
+  and on the snippet element, nested snippets, target variables) and conditions on selected text (bold,
+  italic, code, span, table cell, style attribute), resolved and kept, AsciiDoc rendered with Asciidoctor.
 - `tests/conditions.test.ts`: Flare's condition rules, including the examples from the MadCap help.
 - `tests/flare-target-semantics.test.ts`: checked against a Flare PDF build of a real project (Spend EN,
   target `include[PDF], exclude[Online Help]`; 97 % of the book's text lines found in Flare's PDF).
 
 ### Added
+- **Snippets as separate files** (`--snippet-files`, web switch "Snippets as separate files"): block snippets are
+  written once and included. AsciiDoc: `_snippets/<path>.adoc` with `include::`, images and variables from
+  `{flare-root}` so that topics in any folder and the books can include them; nested snippets are included
+  from the snippet file, conditions stay in the snippet file (resolved, or `ifndef` when kept). Writerside:
+  `snippet-<name>.md` with `<snippet id>` and `<include from element-id/>`. Snippets with headings, anchors,
+  dropdowns or links to other topics, snippets inside lists, tables or boxes and inline snippets stay inserted.
+  Checked on Planner DE and JM EN: the rendered books equal those of the inserted variant.
 - **Kept conditions (Writerside)**: one module, one instance per target or TOC; `<if instance="!…">` around
   blocks and running text, `instance="!…"` on `<li>` / `<tr>` (lists and tables with conditional items are
   written as XML), each `.tree` lists the topics of its target, target variable values as

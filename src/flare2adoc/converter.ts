@@ -100,6 +100,13 @@ export interface ConvertEnv {
    * {flare-root}, the title carries the topic id, and variables are left to the book.
    */
   sharedTopic?: boolean;
+  /**
+   * Snippet files: the output file of a snippet block (relative to the output root) and the variables
+   * it uses; undefined → the snippet content is written in place.
+   */
+  snippetRef?(absSnippet: string): { rel: string; used: Set<string> } | undefined;
+  /** This document is a snippet file: body only, paths from {flare-root} like a shared topic. */
+  snippetFile?: boolean;
 }
 
 /** Wrap AsciiDoc lines so they only appear when the attribute is not set. */
@@ -238,6 +245,7 @@ export class FlareAsciiDocConverter {
   private lastHeading = 0;
   private olEnd: Record<number, number> = {};
   private emittedIds = new Set<string>();
+  private snippetIncluded = false;
   private readonly docDir: string;
 
   constructor(private env: ConvertEnv) {
@@ -252,9 +260,12 @@ export class FlareAsciiDocConverter {
       this.finalizeText(lit(this.env.fallbackTitle || basename(this.env.docPath, extname(this.env.docPath))));
     // A first paragraph that only repeats the title (e.g. <p class="GlossaryPrintHead">GLOSSARY</p>
     // in a topic without <h1>) would show the title twice.
-    if (!this.docTitle && blocks[0]?.kind === 'para' && blocks[0].text.trim().toLowerCase() === title.trim().toLowerCase())
+    if (!this.docTitle && !this.env.snippetFile && blocks[0]?.kind === 'para' && blocks[0].text.trim().toLowerCase() === title.trim().toLowerCase())
       blocks.shift();
     const bodyText = joinBlocks(blocks);
+    if (this.env.snippetFile) {
+      return { adoc: bodyText.replace(/[ \t]+$/gm, '') + '\n', title, usedVariables: this.used, resources: this.resources, warnings: this.warnings };
+    }
     const rootRel = '../'.repeat(this.env.outDocRel.split('/').length - 1);
 
     const h: string[] = [];
@@ -270,6 +281,7 @@ export class FlareAsciiDocConverter {
     } else if (!this.env.book) {
       h.push(...STANDARD_HEADER);
       if (this.usesKbd) h.push(':experimental:');
+      if (this.snippetIncluded) h.push(`:flare-root: ${rootRel}`);
       if (this.used.size && !this.env.inlineVariables) h.push(`include::${rootRel}_variables.adoc[]`);
     }
 
@@ -390,6 +402,15 @@ export class FlareAsciiDocConverter {
         return this.glossary(el, ctx);
       case 'div':
         return this.div(el, ctx);
+      case 'flare:snippet': {
+        const src = el.attribs['data-src'];
+        const ref = !ctx.nested && src ? this.env.snippetRef?.(src) : undefined;
+        if (!ref) return this.blocks(el.children, ctx);
+        ref.used.forEach((v) => this.used.add(v));
+        this.snippetIncluded = true;
+        const from = posix.dirname(this.env.book ? 'x' : this.env.outDocRel);
+        return [{ kind: 'block', text: `include::${posix.relative(from, ref.rel)}[]` }];
+      }
     }
     if (this.isVideo(el)) return this.video(el);
     return this.withId(el, this.blocks(el.children, ctx));
@@ -880,7 +901,7 @@ export class FlareAsciiDocConverter {
    */
   private localTarget(abs: string): string {
     const rel = relPosix(this.env.contentRoot, abs);
-    if (this.env.sharedTopic && !rel.startsWith('..')) return '{flare-root}' + rel;
+    if ((this.env.sharedTopic || this.env.snippetFile) && !rel.startsWith('..')) return '{flare-root}' + rel;
     return this.env.book && !rel.startsWith('..') ? rel : relPosix(this.docDir, abs);
   }
 
@@ -935,6 +956,21 @@ export class FlareAsciiDocConverter {
   private para(nodes: AnyNode[], ctx: Ctx): string {
     let t = this.finalize(this.inline(nodes, ctx), ctx);
     if (t.includes('\uE0F1')) {
+      // Conditional text inside bold, italic or monospace: a formatting mark next to a line break no
+      // longer pairs up, so the whole formatted span (and what is glued to it) goes into both branches.
+      t = t.replace(
+        // a real opening mark (not after a letter, not before a space) … a real closing mark
+        /([^\s\uE0F0-\uE0F4]*?)(?<![\p{L}\p{N}\\])(\*\*|__|\*|_|`)(?=\S)((?:(?!\2)[^\n\uE0F0-\uE0F4])*)\uE0F0([\w-]+)\uE0F1((?:(?!\uE0F2)[\s\S])*?)\uE0F2\4\uE0F1((?:(?!\2)[^\n\uE0F0-\uE0F4])*)(?<=[^\s]|\uE0F1)\2(?![\p{L}\p{N}])([^\s\uE0F0-\uE0F4]*)/gu,
+        (m, pre: string, mark: string, before: string, name: string, body: string, after: string, post: string) => {
+          if (!before && /^\s/.test(body)) return m; // "* text" is no opening mark
+          if (!after && /\s$/.test(body)) return m; // "text *" is no closing mark
+          if (!before.trim() && !after.trim() && !pre && !post) return m; // the condition covers the whole span
+          const kept = `${pre}${mark}${before}${body}${after}${mark}${post}`;
+          const inner = `${before}${after}`.replace(/\s+/g, ' ').trim();
+          const dropped = `${pre}${inner ? mark + inner + mark : ''}${post}`;
+          return `\uE0F0${name}\uE0F1${kept}\uE0F2${name}\uE0F1\uE0F3${name}\uE0F1${dropped}\uE0F4${name}\uE0F1`;
+        },
+      );
       // Kept conditions inside running text: ifndef/endif on lines of their own. A line break reads as
       // a space, so text glued to the conditional part ("(see X)." around X) goes into both branches.
       t = t.replace(
@@ -944,7 +980,16 @@ export class FlareAsciiDocConverter {
           // then the words on both sides go into both branches, so neither branch gets a stray space
           const glued = (pre && !/^\s/.test(body)) || (post && !/\s$/.test(body));
           if (!glued) return m;
-          return `\uE0F0${name}\uE0F1${pre}${body}${post}\uE0F2${name}\uE0F1\uE0F3${name}\uE0F1${pre}${post}\uE0F4${name}\uE0F1`;
+          // without the conditional text, formatting marks around it would stand empty ("__"): drop them
+          let a = pre;
+          let b = post;
+          for (let k = 0; k < 3; k++) {
+            const mk = a.match(/(\*\*|__|\*|_|`)$/)?.[1];
+            if (!mk || !b.startsWith(mk)) break;
+            a = a.slice(0, -mk.length);
+            b = b.slice(mk.length);
+          }
+          return `\uE0F0${name}\uE0F1${pre}${body}${post}\uE0F2${name}\uE0F1\uE0F3${name}\uE0F1${a}${b}\uE0F4${name}\uE0F1`;
         },
       );
       t = t
@@ -1077,7 +1122,22 @@ export class FlareAsciiDocConverter {
 
   private mono(n: Element, ctx: Ctx): string {
     if (ctx.m) return lit(rawText(n.children));
-    const raw = rawText(n.children).replace(/[\s\u00a0]+/g, ' ');
+    // kept conditions inside code: one code span per part, the conditional part wrapped
+    if (n.children.some((c) => isEl(c) && c.attribs['data-flare-cond'])) {
+      let out = '';
+      for (const c of n.children) {
+        const cond = isEl(c) ? c.attribs['data-flare-cond'] : undefined;
+        const part = this.monoText(rawText([c]));
+        if (!cond || !part.trim() || ctx.oneLine || ctx.inLink) out += part;
+        else out += this.raw('verb', `\uE0F0${cond}\uE0F1`) + part + this.raw('verb', `\uE0F2${cond}\uE0F1`);
+      }
+      return out;
+    }
+    return this.monoText(rawText(n.children));
+  }
+
+  private monoText(text: string): string {
+    const raw = text.replace(/[\s\u00a0]+/g, ' ');
     const m = raw.match(/^( *)(.*?)( *)$/)!;
     if (!m[2]) return raw ? ' ' : '';
     return m[1] + M_O + this.raw('mono', m[2]) + M_C + m[3];
@@ -1152,7 +1212,7 @@ export class FlareAsciiDocConverter {
             if (!this.env.inBook?.(p)) return lead + text + trail;
             const id = frag ? this.env.anchorFor(p, frag) : this.env.topicIdFor(p);
             out = text ? `<<${id},${text.replace(/\uE02E/g, '\uE029')}>>` : `<<${id}>>`; // ] needs no escape in <<…>>
-          } else if (this.env.sharedTopic) {
+          } else if (this.env.sharedTopic || this.env.snippetFile) {
             // from the output root, so that books including both topics turn it into an internal reference
             const target = this.env.outRelFor?.(p) ?? relPosix(this.env.contentRoot, p).replace(/\.html?$/i, '.adoc');
             const id = frag ? this.env.anchorFor(p, frag) : this.env.topicIdFor(p);

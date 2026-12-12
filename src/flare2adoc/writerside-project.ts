@@ -42,6 +42,11 @@ export interface WritersideProjectOptions {
   keepConditions?: boolean;
   /** With keepConditions: the instances to write, e.g. one per Flare target. */
   bookTargets?: BookTarget[];
+  /**
+   * Write snippet blocks (MadCap:snippetBlock) as <snippet> in their own topic files and include them
+   * with <include from=… element-id=…/> (see Flare2AdocOptions.snippetFiles for what stays in place).
+   */
+  snippetFiles?: boolean;
   /** Copy referenced images/videos (default true). */
   copyResources?: boolean;
   /** Also copy every image/media file of the project, used or not (default false). */
@@ -174,8 +179,8 @@ export function convertProjectToWriterside(input: string, outDir: string, option
   };
   const topicConditions = new Map<string, string | undefined>();
   const loadOpts = keep
-    ? { knownConditions: options.knownConditions, markCondition, warn: (m: string) => report.warnings.push(m) }
-    : { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m: string) => report.warnings.push(m) };
+    ? { knownConditions: options.knownConditions, markCondition, snippetFiles: options.snippetFiles, warn: (m: string) => report.warnings.push(m) }
+    : { snippetFiles: options.snippetFiles, excludeConditions: options.excludeConditions, includeConditions: options.includeConditions, conditionExpression: options.conditionExpression, knownConditions: options.knownConditions, warn: (m: string) => report.warnings.push(m) };
 
   // pass 1: titles and anchors
   const titles = new Map<string, string>();
@@ -240,10 +245,7 @@ export function convertProjectToWriterside(input: string, outDir: string, option
   };
 
   mkdirSync(join(outDir, 'topics'), { recursive: true });
-  active.forEach((f, idx) => {
-    options.onProgress?.(idx, active.length, f);
-    current = f;
-    const env: WritersideEnv = {
+  const envFor = (f: string): WritersideEnv => ({
       docPath: f,
       variables: project.variables,
       varName: (n) => varNames.get(n) ?? n.replace(/[^A-Za-z0-9_]+/g, '_'),
@@ -261,8 +263,33 @@ export function convertProjectToWriterside(input: string, outDir: string, option
       conditionExpression: options.conditionExpression, knownConditions: options.knownConditions,
       collapsible: options.collapsible,
       ...(keep ? { instanceFilter, conditionMark: markCondition } : {}),
-    };
-    const res = new FlareWritersideConverter(env).convert(loadDoc(f, loadOpts).body);
+      snippetRef,
+  });
+  // snippet files: converted when a topic first includes them
+  const snippetOut = new Map<string, { file: string; id: string; used: Set<string> }>();
+  const snippetRef: WritersideEnv['snippetRef'] = options.snippetFiles
+    ? (abs) => {
+        const hit = snippetOut.get(abs);
+        if (hit) return hit;
+        const stem = slug(basename(abs, extname(abs))) || 'snippet';
+        let file = `snippet-${stem}.md`;
+        for (let n = 2; taken.has(file); n++) file = `snippet-${stem}-${n}.md`;
+        taken.add(file);
+        const entry = { file, id: writersideId('snippet-' + stem), used: new Set<string>() };
+        snippetOut.set(abs, entry);
+        const prev = current;
+        current = abs;
+        const res = new FlareWritersideConverter({ ...envFor(abs), snippetFile: { id: entry.id }, fallbackTitle: basename(abs, extname(abs)) }).convert(loadDoc(abs, loadOpts).body);
+        current = prev;
+        res.usedVariables.forEach((v) => entry.used.add(v));
+        writeFileSync(join(outDir, 'topics', file), res.md, 'utf8');
+        return entry;
+      }
+    : undefined;
+  active.forEach((f, idx) => {
+    options.onProgress?.(idx, active.length, f);
+    current = f;
+    const res = new FlareWritersideConverter(envFor(f)).convert(loadDoc(f, loadOpts).body);
     const out = join(outDir, 'topics', report.topicFiles.get(f)!);
     writeFileSync(out, res.md, 'utf8');
     report.topics.push({ source: f, output: out, title: res.title, warnings: res.warnings });

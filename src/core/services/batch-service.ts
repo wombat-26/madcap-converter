@@ -18,6 +18,7 @@ export interface BatchConversionOptions extends Partial<ConversionOptions> {
   useTargets?: boolean;
   /** AsciiDoc: keep conditions as ifndef/endif; topics once, one book per TOC or target sets the attributes. */
   keepConditions?: boolean;
+  snippetFiles?: boolean;
   /** With useTargets: only these targets (default: all). */
   targetNames?: string[];
   includePatterns?: string[];
@@ -169,6 +170,7 @@ export class BatchService {
       copyAllMedia: options.copyImages !== false,
       renameFiles: options.renameFiles,
       keepConditions: options.keepConditions,
+      snippetFiles: options.snippetFiles,
       glossaryFile: glossary?.includeGlossary ? { format: glossary.glossaryFormat, title: glossary.glossaryTitle } : undefined,
       onProgress: this.fileProgress(options),
     });
@@ -203,6 +205,7 @@ export class BatchService {
       copyAllMedia: options.copyImages !== false,
       renameFiles: options.renameFiles,
       keepConditions: options.keepConditions,
+      snippetFiles: options.snippetFiles,
       glossaryFile: glossary?.includeGlossary ? { format: glossary.glossaryFormat, title: glossary.glossaryTitle } : undefined,
       onProgress: this.fileProgress(options),
     });
@@ -238,6 +241,7 @@ export class BatchService {
       includeConditions: options.includeConditions,
       collapsible: md.collapsible !== false,
       keepConditions: options.keepConditions,
+      snippetFiles: options.snippetFiles,
       copyResources: options.copyImages !== false,
       copyAllMedia: options.copyImages !== false,
       onProgress: this.fileProgress(options),
@@ -277,6 +281,7 @@ export class BatchService {
       includeConditions: options.includeConditions,
       collapsible: md.collapsible !== false,
       keepConditions: options.keepConditions,
+      snippetFiles: options.snippetFiles,
       instances: md.instances !== false,
       copyResources: options.copyImages !== false,
       copyAllMedia: options.copyImages !== false,

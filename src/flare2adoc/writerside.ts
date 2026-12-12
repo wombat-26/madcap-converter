@@ -70,6 +70,10 @@ export interface WritersideEnv {
   instanceFilter?(mark: string): string | undefined;
   /** Kept conditions: mark for content with these madcap:conditions (glossary entries). */
   conditionMark?(value: string | undefined): string | undefined;
+  /** Snippet files: topic file name and element id of a snippet block; undefined → written in place. */
+  snippetRef?(absSnippet: string): { file: string; id: string; used: Set<string> } | undefined;
+  /** This document is a snippet file: its content is wrapped in <snippet id="…">. */
+  snippetFile?: { id: string };
 }
 
 export interface WritersideResult {
@@ -205,7 +209,8 @@ export class FlareWritersideConverter {
     if (!this.docTitle && blocks[0]?.kind === 'para' && blocks[0].text.trim().toLowerCase() === title.trim().toLowerCase())
       blocks.shift();
     const bodyText = joinBlocks(blocks);
-    const md = (`# ${title}\n` + (bodyText ? '\n' + bodyText + '\n' : '')).replace(/[ \t]+$/gm, '');
+    const wrapped = this.env.snippetFile ? `<snippet id="${attr(this.env.snippetFile.id)}">\n\n${bodyText}\n\n</snippet>` : bodyText;
+    const md = (`# ${title}\n` + (wrapped ? '\n' + wrapped + '\n' : '')).replace(/[ \t]+$/gm, '');
     return { md, title, usedVariables: this.used, warnings: this.warnings };
   }
 
@@ -316,6 +321,13 @@ export class FlareWritersideConverter {
         return this.glossary(el, ctx);
       case 'div':
         return this.div(el, ctx);
+      case 'flare:snippet': {
+        const src = el.attribs['data-src'];
+        const ref = !ctx.nested && src ? this.env.snippetRef?.(src) : undefined;
+        if (!ref) return this.blocks(el.children, ctx);
+        ref.used.forEach((v) => this.used.add(v));
+        return [{ kind: 'block', text: `<include from="${attr(ref.file)}" element-id="${attr(ref.id)}"/>` }];
+      }
     }
     if (isVideo(el)) return this.video(el);
     return this.withId(el, this.blocks(el.children, ctx));
@@ -789,7 +801,21 @@ export class FlareWritersideConverter {
   }
 
   private mono(n: Element): string {
-    const raw = rawText(n.children).replace(/[\s ]+/g, ' ');
+    // kept conditions inside code: one code span per part, the conditional part in <if>
+    if (n.children.some((c) => isEl(c) && this.filterOf(c))) {
+      return n.children
+        .map((c) => {
+          const part = this.monoText(rawText([c]));
+          const filter = isEl(c) ? this.filterOf(c) : undefined;
+          return filter && part.trim() ? `<if instance="${attr(filter)}">${part}</if>` : part;
+        })
+        .join('');
+    }
+    return this.monoText(rawText(n.children));
+  }
+
+  private monoText(text: string): string {
+    const raw = text.replace(/[\s ]+/g, ' ');
     const m = raw.match(/^( *)(.*?)( *)$/)!;
     if (!m[2]) return raw ? ' ' : '';
     let fence = '`';
