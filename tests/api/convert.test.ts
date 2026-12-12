@@ -34,6 +34,23 @@ describe('/api/convert', () => {
       expect(data.content).toContain('Test content');
     });
 
+    it('converts pasted text without inputType (as the web UI sends it)', async () => {
+      const request = new NextRequest('http://localhost:3000/api/convert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          content: '<html xmlns:MadCap="http://www.madcapsoftware.com/Schemas/MadCap.xsd"><body><h1>Editing a Fees</h1><p>Text</p></body></html>',
+          format: 'writerside-markdown',
+          options: { preserveFormatting: true, includeMetadata: false, markdownOptions: { collapsible: true } },
+        }),
+      });
+      const response = await POST(request);
+      expect(response.status).toBe(200);
+      const data = await response.json();
+      expect(data.success).toBe(true);
+      expect(data.content).toContain('# Editing a Fees');
+    });
+
     it('should convert HTML to Writerside Markdown', async () => {
       const requestData = {
         content: '<h1>Test Title</h1><p>Test content</p>',
