@@ -235,6 +235,11 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
     $(el).replaceWith(kids as any);
   }
 
+  // micro content only feeds Flare's search results: keep its content, drop the wrapper and its id
+  for (const el of $('*').toArray() as Element[]) {
+    if (el.tagName === 'madcap:microcontent' && el.parent) $(el).replaceWith($(el).contents() as any);
+  }
+
   // 4. code written as one <pre> per line (Word imports): one block
   for (const el of $('pre').toArray() as Element[]) {
     if (!el.parent) continue;

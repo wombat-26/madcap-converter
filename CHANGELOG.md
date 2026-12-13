@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   online ones, like a Flare print target.
 
 ### Fixed
+- **Writerside: subscript and superscript** (`<sub>`, `<sup>`) were written as plain text (h<sub>min</sub> became
+  "hmin"); now `<format style="subscript">` / `<format style="superscript">`.
+- **Micro content** (`MadCap:microContent`, used only for Flare's search results) no longer leaves an anchor
+  such as `[[microcontent1]]`; its content stays in the topic as Flare shows it.
+- **Equations** (`MadCap:equation`, LaTeX as `$…$` or `$$…$$`) were written as escaped text with broken braces.
+  AsciiDoc: `latexmath:[…]` in the text and `[latexmath]` blocks, `:stem: latexmath` in the topic and book
+  header; Writerside: `$…$` in the text and `tex` code blocks. Checked on Brand Templates DE and EN (339 files,
+  no Asciidoctor messages).
 - Kept conditions on selected text (AsciiDoc): inside bold, italic or code the formatting stays intact in both
   branches (`*Bold web*` / `*Bold*`), empty marks are dropped; code with a conditional part becomes one code
   span per part (also Writerside).

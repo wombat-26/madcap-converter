@@ -83,6 +83,7 @@ export function isDropped(el: Element): boolean {
 
 export function isBlock(el: Element): boolean {
   if (BLOCK_TAGS.has(el.tagName)) return true;
+  if (el.tagName === 'madcap:equation') return equationTex(el).display;
   if (el.tagName === 'img' || el.tagName === 'br') return false;
   if (isVideo(el)) return true;
   return el.children.some((c) => isEl(c) && !isDropped(c) && isBlock(c));
@@ -349,4 +350,18 @@ export function imageSize(
     if (dim && dim.height > 0) w = String(Math.max(1, Math.round((Number(h) * dim.width) / dim.height)));
   }
   return w ? { width: w } : h ? { height: h } : {};
+}
+
+/**
+ * TeX of a MadCap:equation: Flare stores LaTeX as $…$ (in the text) or $$…$$ / \[…\] (display).
+ * MathML or other content gives tex undefined (written as plain text).
+ */
+export function equationTex(el: Element): { tex?: string; display: boolean } {
+  if (el.children.some((c) => isEl(c) && /(^|:)math$/.test(c.tagName))) return { display: false };
+  const raw = rawText(el.children).trim();
+  let m = /^\$\$([\s\S]*)\$\$$/.exec(raw) || /^\\\[([\s\S]*)\\\]$/.exec(raw);
+  if (m) return { tex: m[1].trim(), display: true };
+  m = /^\$([\s\S]*)\$$/.exec(raw) || /^\\\(([\s\S]*)\\\)$/.exec(raw);
+  if (m) return { tex: m[1].trim(), display: false };
+  return raw ? { tex: raw, display: false } : { display: false };
 }
