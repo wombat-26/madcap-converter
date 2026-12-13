@@ -6,7 +6,7 @@
  *                                                 when it lives inside a Flare project)
  *   convertTopicHtml(html, options)               an uploaded topic without project context
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, relative, resolve } from 'path';
 import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
 import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type ConditionOptions, type LoadedDoc } from './preprocess';
@@ -15,6 +15,8 @@ import { loadConditionTags, loadGlossary, loadImageClassSizes, loadProject, pars
 import { attrNameFor, fsPath, isEl, nfc, relPosix, sanitizeId, slug, toPosix } from './util';
 import { walkMedia, walkTopics } from './files';
 import { loadTargets, optionsForTarget, selectTargets, targetFolders, targetToc, type FlareTarget } from './targets';
+
+const INDEX_SECTION = ['ifdef::backend-pdf[]', '[index]', '== Index', 'endif::backend-pdf[]', ''];
 
 export { FlareAsciiDocConverter } from './converter';
 
@@ -459,6 +461,8 @@ function buildBook(
     lines.push(`:leveloffset: ${it.depth}`, '', convertForBook(it.file, inBook).trimEnd(), '');
   }
   lines.push(':leveloffset: 0', '');
+  // index terms: Asciidoctor PDF builds the index (HTML has none, so only for PDF)
+  if (lines.some((l) => l.includes('indexterm:['))) lines.push(...INDEX_SECTION);
   if (lines.some((l) => /latexmath(:\[|\])/.test(l))) lines.splice(lines.indexOf(':experimental:') + 1, 0, ':stem: latexmath');
   const file = join(outDir, `book-${slug(name)}.adoc`);
   writeFileSync(file, lines.join('\n'), 'utf8');
@@ -663,6 +667,12 @@ function buildSharedBook(
     }
     lines.push(`include::${outRelOf.get(it.file)}[leveloffset=+${it.depth}]`, '');
   }
+  const hasIndex = items.some((it) => {
+    if (it.kind === 'heading') return false;
+    const rel = outRelOf.get(it.file);
+    return !!rel && existsSync(join(outDir, rel)) && readFileSync(join(outDir, rel), 'utf8').includes('indexterm:[');
+  });
+  if (hasIndex) lines.push(...INDEX_SECTION);
   const file = join(outDir, `book-${slug(target.name)}.adoc`);
   writeFileSync(file, lines.join('\n'), 'utf8');
   return file;

@@ -245,4 +245,28 @@ describe('flare2adoc', () => {
     expect(res.adoc).toContain('Shown in the topic.');
     expect(res.adoc).not.toContain('microcontent1');
   });
+
+  it('writes Flare index keywords as concealed AsciiDoc index terms', () => {
+    const res = convertTopicHtml(
+      '<html xmlns:MadCap="http://www.madcapsoftware.com/Schemas/MadCap.xsd"><body>' +
+        '<h1><MadCap:keyword term="Tables" />My Title</h1>' +
+        '<MadCap:keyword term="Status:gelöscht" /><MadCap:keyword term="Asset:löschen;Board" />' +
+        '<p>You cannot undo it.</p>' +
+        '<p>The <i>Review</i><MadCap:keyword term="Asset:Eigentümer:Wechsel:alt" /><MadCap:keyword term="a, b" />-Widget, <a href="x.htm">link<MadCap:keyword term="L" /></a>.</p>' +
+        '<p><MadCap:keyword term="Last" /></p></body></html>',
+    );
+    expect(res.adoc).toContain('= indexterm:[Tables]My Title');
+    expect(res.adoc).toContain('indexterm:[Status,gelöscht]indexterm:[Asset,löschen]indexterm:[Board]You cannot undo it.');
+    expect(res.adoc).toContain('__Review__indexterm:[Asset,Eigentümer,Wechsel: alt]indexterm:["a, b"]-Widget');
+    expect(res.adoc).toMatch(/-Widget, xref:x\.adoc\[link\]\.indexterm:\[Last\]\n/);
+    expect(res.adoc).not.toContain('indexterm:[L]');
+    const dir = mkdtempSync(join(tmpdir(), 'ix-'));
+    const f = join(dir, 'ix.adoc');
+    require('fs').writeFileSync(f, res.adoc);
+    const r = render(f);
+    rmSync(dir, { recursive: true, force: true });
+    expect(r.messages).toEqual([]);
+    expect(r.$('p').toArray().filter((p) => !r.$(p).text().trim())).toHaveLength(0); // no empty paragraphs
+    expect(r.$.root().text()).not.toContain('indexterm');
+  });
 });

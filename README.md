@@ -158,6 +158,10 @@ missing in the Flare source become comments.
     excluded. Content without tags always stays;
   * tags that no tag set (`Project/ConditionTagSets/*.flcts`) defines are ignored, as Flare does, unless you
     name them yourself (dialog, `--include` / `--exclude`).
+* **Index keywords** (`MadCap:keyword`, `;` between terms, `:` between levels) become concealed AsciiDoc index
+  terms (`indexterm:[Asset,löschen]`); books get an index section for PDF (`[index]`, inside
+  `ifdef::backend-pdf[]`, as the HTML backend builds no index). Keywords standing alone between paragraphs
+  move into the next block.
 * **Cross-references**: `MadCap:xref` text is regenerated from the target, as Flare does; duplicate anchors are
   made unique; links to missing anchors are reported.
 * **Malformed Flare lists**: `<ol>`/`<p>` directly inside `<ol>` belong to the preceding step, as Flare
@@ -265,7 +269,7 @@ What the converter cannot do (yet), so you know where manual work remains.
   a warning (AsciiDoc line directives cannot go there; for Writerside the same rule applies). Links to a topic
   that a target leaves out stay links to the topic file, where the resolved output shows plain text. The
   Writerside output was not built with the Writerside builder.
-* **Dropped Flare elements:** index keywords (`MadCap:keyword`), concepts and concept/keyword links, related
+* **Dropped Flare elements:** index keywords in Writerside (Writerside has no index), concepts and concept/keyword links, related
   topics, relationship tables (`.flrtb`), mini-TOC, breadcrumbs, search bar, menu, topic toolbar, QR codes,
   micro content and other skin/output proxies are removed without replacement.
 * **Glossary:** a separate glossary document (`glossary.adoc`) exists for AsciiDoc only; Writerside gets the
@@ -335,8 +339,8 @@ npm run lint
 ```
 
 Core tests: `tests/flare2adoc.test.ts` and `tests/flare2adoc-writerside.test.ts` (fixture project in
-`tests/fixtures/flare2adoc-project`), `tests/word-in-browser.test.ts`. Reference runs: CampaignPl EN (88 topics)
-and JM DE 7.5 (289 topics); the only remaining findings are links and images already broken in the Flare
+`tests/fixtures/flare2adoc-project`), `tests/word-in-browser.test.ts`. Reference runs on two real projects (88 and
+289 topics); the only remaining findings are links and images already broken in the Flare
 sources. The conversion was also checked once on Windows, macOS and Linux with identical results.
 
 ## About and contact
