@@ -19,6 +19,7 @@ export interface ConversionOptions {
 }
 
 export interface AsciiDocConversionOptions {
+  useAppleIcons?: boolean; // Admonition icons from Apple SF Symbols (:icon-set: apple, macOS only; default: false)
   useCollapsibleBlocks?: boolean; // Convert MadCap dropdowns to AsciiDoc collapsible blocks (default: false)
   tilesAsTable?: boolean; // Convert tile/card grids to AsciiDoc tables (default: false)
   generateAsBook?: boolean; // Generate complete AsciiDoc book structure with master document

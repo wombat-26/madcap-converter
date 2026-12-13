@@ -21,6 +21,7 @@
  *                          <if instance> (one instance per target or TOC); topics once, in one folder
  *   --snippet-files        write snippet blocks as files (AsciiDoc: _snippets/ + include::, Writerside: snippets
  *                          library + <include>) instead of repeating them in every topic
+ *   --apple-icons          AsciiDoc: admonition icons from the Apple SF Symbols set (:icon-set: apple, macOS only)
  *   --validate             render every result with Asciidoctor and report problems
  */
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'fs';
@@ -77,6 +78,7 @@ const opts = {
   collapsible: flags.has('--collapsible'),
   renameFiles: flags.has('--rename'),
   keepConditions: flags.has('--keep-conditions'),
+  appleIcons: flags.has('--apple-icons'),
   snippetFiles: flags.has('--snippet-files'),
 };
 
