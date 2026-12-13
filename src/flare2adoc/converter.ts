@@ -241,6 +241,7 @@ export class FlareAsciiDocConverter {
   private raws: { kind: 'mono' | 'kbd' | 'verb'; text: string }[] = [];
   private usesKbd = false;
   private usesMath = false;
+  usesIndex = false;
   private docTitle: string | null = null;
   private lastSection = 0;
   /** Level of the last real heading (h1–h6) at top level; dropdown titles go one below it. */
@@ -1034,6 +1035,7 @@ export class FlareAsciiDocConverter {
   private inlineNode(n: AnyNode, ctx: Ctx): string {
     if (isText(n)) return lit(n.data);
     if (n.type === 'cdata') return lit(rawText([n]));
+    if (isEl(n) && n.tagName === 'madcap:keyword') return ctx.inLink ? '' : this.indexTerms(n);
     if (!isEl(n) || this.isDropped(n)) return '';
     const t = n.tagName;
     const idPrefix = n.attribs.id && t !== 'a' ? this.inlineAnchor(n.attribs.id, ctx) : '';
@@ -1046,6 +1048,26 @@ export class FlareAsciiDocConverter {
     }
     // own lines: ifndef/endif are line directives
     return this.raw('verb', `\uE0F0${cond}\uE0F1`) + out + this.raw('verb', `\uE0F2${cond}\uE0F1`);
+  }
+
+  /**
+   * Flare index keywords (term="A;B:Sub", ';' separates terms, ':' levels) as concealed AsciiDoc index
+   * terms; HTML shows nothing, Asciidoctor PDF builds the index from them.
+   */
+  private indexTerms(n: Element): string {
+    let out = '';
+    for (const term of (n.attribs.term || '').split(';')) {
+      let levels = term.split(':').map((l) => l.trim()).filter(Boolean);
+      if (!levels.length) continue;
+      if (levels.length > 3) levels = [levels[0], levels[1], levels.slice(2).join(': ')];
+      const attr = levels.map((l) => {
+        const v = l.replace(/\]/g, '\\]').replace(/\{/g, '\\{');
+        return /[,"=]|^\s|\s$/.test(v) ? `"${v.replace(/"/g, '\\"')}"` : v;
+      });
+      out += `indexterm:[${attr.join(',')}]`;
+    }
+    if (out) this.usesIndex = true;
+    return out;
   }
 
   private inlineAnchor(name: string, ctx: Ctx): string {

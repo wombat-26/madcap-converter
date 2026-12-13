@@ -14,6 +14,7 @@ import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { conditionList, conditionSet, isContentExcluded, isContentExcludedByRule, isEmptyRule, mergeRules, parseConditionExpression, ruleFromLists } from './conditions';
+import { isBlock } from './rules';
 import { decodeText, fsPath, isEl, isExternalUrl, isText, nfc, rawText, safeDecodeUri } from './util';
 
 export interface LoadOptions {
@@ -235,6 +236,12 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
     $(el).replaceWith(kids as any);
   }
 
+  // index keywords standing alone between blocks: into the next block (else an empty paragraph remains)
+  // backwards: prepending one after the other keeps their order
+  for (const el of ($('*').toArray() as Element[]).reverse()) {
+    if (el.tagName === 'madcap:keyword' && el.parent) moveLooseKeyword($, el);
+  }
+
   // micro content only feeds Flare's search results: keep its content, drop the wrapper and its id
   for (const el of $('*').toArray() as Element[]) {
     if (el.tagName === 'madcap:microcontent' && el.parent) $(el).replaceWith($(el).contents() as any);
@@ -263,6 +270,60 @@ export function loadHtml(html: string, abs: string, opts: LoadOptions = {}, stac
     (titleEl.length && titleEl.text().replace(/[\s\u00a0]+/g, ' ').trim()) ||
     null;
   return { path: abs, $, body, excluded, title, topicConditions };
+}
+
+const KEYWORD_CONTAINERS = new Set([
+  'body', 'div', 'li', 'td', 'th', 'dd', 'blockquote', 'section', 'madcap:dropdownbody', 'madcap:expandingbody',
+  'flare:snippet', 'flare:condblock',
+]);
+const KEYWORD_DESCEND = new Set([
+  'div', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'blockquote', 'section',
+  'madcap:dropdown', 'madcap:dropdownhead', 'flare:snippet', 'flare:condblock',
+]);
+
+function moveLooseKeyword($: CheerioAPI, kw: Element): void {
+  const onlyKeywords = (e: Element) =>
+    !e.children.some((c) => (isText(c) && c.data.trim()) || (isEl(c) && c.tagName !== 'madcap:keyword' && !isBlock(c) && c.tagName !== 'br'));
+  let anchor: Element = kw;
+  // a paragraph that holds nothing but keywords counts as loose too
+  if (kw.parent && isEl(kw.parent) && kw.parent.tagName === 'p' && onlyKeywords(kw.parent)) anchor = kw.parent;
+  const parent = anchor.parent as Element | null;
+  if (!parent || !isEl(parent) || !KEYWORD_CONTAINERS.has(parent.tagName)) return;
+  // text next to it: it is part of a paragraph-like run
+  if (!onlyKeywords(parent)) return;
+  let target: Element | null = null;
+  for (let n = anchor.next; n; n = n.next) {
+    if (isEl(n) && n.tagName !== 'madcap:keyword' && !(n.tagName === 'p' && onlyKeywords(n))) {
+      target = n;
+      break;
+    }
+  }
+  if (target) {
+    let into: Element = target;
+    while (KEYWORD_DESCEND.has(into.tagName)) {
+      const first: Element | undefined = into.children.find((c): c is Element => isEl(c) && c.tagName !== 'madcap:keyword');
+      if (!first) break;
+      into = first;
+    }
+    $(into).prepend($(kw));
+    return;
+  }
+  // last thing in its container: to the end of the block before it
+  let prev: Element | null = null;
+  for (let n = anchor.prev; n; n = n.prev) {
+    if (isEl(n) && n.tagName !== 'madcap:keyword' && !(n.tagName === 'p' && onlyKeywords(n))) {
+      prev = n;
+      break;
+    }
+  }
+  if (!prev) return;
+  let into: Element = prev;
+  while (KEYWORD_DESCEND.has(into.tagName)) {
+    const els = into.children.filter((c): c is Element => isEl(c) && c.tagName !== 'madcap:keyword');
+    if (!els.length) break;
+    into = els[els.length - 1];
+  }
+  $(into).append($(kw));
 }
 
 /**
