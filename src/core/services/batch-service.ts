@@ -165,6 +165,7 @@ export class BatchService {
       includeConditions: options.includeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
       collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
+      appleIcons: options.asciidocOptions?.useAppleIcons === true,
       copyResources: options.copyImages !== false,
       // the web UI's "copy images" copies the complete image folders, used or not
       copyAllMedia: options.copyImages !== false,
@@ -201,6 +202,7 @@ export class BatchService {
       includeConditions: options.includeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
       collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
+      appleIcons: options.asciidocOptions?.useAppleIcons === true,
       copyResources: options.copyImages !== false,
       copyAllMedia: options.copyImages !== false,
       renameFiles: options.renameFiles,

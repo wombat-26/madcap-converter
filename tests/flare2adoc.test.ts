@@ -100,10 +100,21 @@ describe('flare2adoc', () => {
     expect(text).toContain('<<Connecting,Connecting Activities>>');
   });
 
-  it('writes the standard header (font icons, Apple SF Symbols) into topics and books', () => {
+  it('writes font icons into topics and books, Apple SF Symbols only on request', () => {
     for (const f of ['Planning/CreateActivity.adoc', 'book-main.adoc']) {
       const head = readFileSync(join(out, f), 'utf8').split('\n\n')[0];
-      expect(head).toContain(':icons: font\n:icon-set: apple');
+      expect(head).toContain(':icons: font');
+      expect(head).not.toContain('icon-set');
+    }
+    const apple = mkdtempSync(join(tmpdir(), 'apple-'));
+    try {
+      convertProject(FIXTURE, apple, { appleIcons: true, copyResources: false });
+      for (const f of ['Planning/CreateActivity.adoc', 'book-main.adoc']) {
+        expect(readFileSync(join(apple, f), 'utf8').split('\n\n')[0]).toContain(':icons: font\n:icon-set: apple');
+      }
+      expect(convertTopicHtml('<html><body><h1>T</h1></body></html>', { appleIcons: true }).adoc).toContain(':icon-set: apple');
+    } finally {
+      rmSync(apple, { recursive: true, force: true });
     }
   });
 
@@ -213,7 +224,7 @@ describe('flare2adoc', () => {
   it('converts uploaded HTML without project context', () => {
     const res = convertTopicHtml('<html><body><h1>T</h1><ol><li><p>a</p></li><ol><li><p>b</p></li></ol></ol></body></html>');
     expect(res.adoc).toBe(
-      '= T\n// Display all admonitions with a font symbol & use the Apple SF-Symbols set:\n:icons: font\n:icon-set: apple\n\n. a\n.. b\n',
+      '= T\n:icons: font\n\n. a\n.. b\n',
     );
   });
 
