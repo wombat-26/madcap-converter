@@ -257,6 +257,7 @@ export default function MadCapConverterWebUI() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           content: inputText,
+          inputType: 'html',
           format,
           options,
         }),

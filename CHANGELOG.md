@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   online ones, like a Flare print target.
 
 ### Fixed
+- **Writerside: subscript and superscript** (`<sub>`, `<sup>`) were written as plain text (h<sub>min</sub> became
+  "hmin"); now `<format style="subscript">` / `<format style="superscript">`.
+- **Micro content** (`MadCap:microContent`, used only for Flare's search results) no longer leaves an anchor
+  such as `[[microcontent1]]`; its content stays in the topic as Flare shows it.
+- **Equations** (`MadCap:equation`, LaTeX as `$…$` or `$$…$$`) were written as escaped text with broken braces.
+  AsciiDoc: `latexmath:[…]` in the text and `[latexmath]` blocks, `:stem: latexmath` in the topic and book
+  header; Writerside: `$…$` in the text and `tex` code blocks. Checked on two real projects (339 files, no
+  Asciidoctor messages).
 - Kept conditions on selected text (AsciiDoc): inside bold, italic or code the formatting stays intact in both
   branches (`*Bold web*` / `*Bold*`), empty marks are dropped; code with a conditional part becomes one code
   span per part (also Writerside).
@@ -45,17 +53,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and on the snippet element, nested snippets, target variables) and conditions on selected text (bold,
   italic, code, span, table cell, style attribute), resolved and kept, AsciiDoc rendered with Asciidoctor.
 - `tests/conditions.test.ts`: Flare's condition rules, including the examples from the MadCap help.
-- `tests/flare-target-semantics.test.ts`: checked against a Flare PDF build of a real project (Spend EN,
+- `tests/flare-target-semantics.test.ts`: checked against a Flare PDF build of a real project (PDF
   target `include[PDF], exclude[Online Help]`; 97 % of the book's text lines found in Flare's PDF).
 
 ### Added
+- **Index keywords** (`MadCap:keyword`) were dropped; AsciiDoc now writes them as concealed index terms
+  (`indexterm:[primary,secondary,tertiary]`, several terms per keyword, levels from `:`), in headings, dropdown
+  titles and text; keywords alone between blocks move into the next block, so no empty paragraph remains.
+  Books get `[index]` for Asciidoctor PDF (`ifdef::backend-pdf[]`). Writerside has no index; keywords stay
+  dropped there. Checked on two real projects (29 terms, no Asciidoctor messages).
 - **Snippets as separate files** (`--snippet-files`, web switch "Snippets as separate files"): block snippets are
   written once and included. AsciiDoc: `_snippets/<path>.adoc` with `include::`, images and variables from
   `{flare-root}` so that topics in any folder and the books can include them; nested snippets are included
   from the snippet file, conditions stay in the snippet file (resolved, or `ifndef` when kept). Writerside:
   `snippet-<name>.md` with `<snippet id>` and `<include from element-id/>`. Snippets with headings, anchors,
   dropdowns or links to other topics, snippets inside lists, tables or boxes and inline snippets stay inserted.
-  Checked on Planner DE and JM EN: the rendered books equal those of the inserted variant.
+  Checked on two real projects: the rendered books equal those of the inserted variant.
 - **Kept conditions (Writerside)**: one module, one instance per target or TOC; `<if instance="!…">` around
   blocks and running text, `instance="!…"` on `<li>` / `<tr>` (lists and tables with conditional items are
   written as XML), each `.tree` lists the topics of its target, target variable values as
@@ -139,7 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Web UI batch upload (`lib/upload-bundle.ts`): text files go to the server as one compressed bundle, pictures
   only as stubs with their size; the browser puts the real files into the result ZIP. Whole projects fit the
-  hosting limits (JM DE 7.5: 89 MB project → 1 MB upload). The condition analysis sends only the condition
+  hosting limits (an 89 MB project → 1 MB upload). The condition analysis sends only the condition
   attributes (3 MB → 45 KB).
 - `DocumentService` and `BatchService` use the flare2adoc pipeline for every conversion, AsciiDoc and
   Writerside; the web UI's Writerside options are the new ones.

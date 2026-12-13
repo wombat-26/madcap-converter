@@ -1,12 +1,12 @@
 /**
- * Condition semantics checked against a real Flare build (Spend EN, PDF target, April 2025):
+ * Condition semantics checked against a real Flare build (PDF target, April 2025):
  *
  *  - The PDF target's expression is include["Target Presentation.PDF"], exclude["Target Presentation.Online Help"].
  *  - Topics tagged only with tags the target does not mention (Status.4 Completed, …) ARE in Flare's PDF:
  *    with includes AND excludes, tags without a setting are included (MadCap help, "Associating
  *    Conditions With Targets").
  *  - Includes without any exclusion are different: then every other tag is excluded
- *    (3 of 324 topics left in Spend EN for include["Target Presentation.PDF"] alone).
+ *    (3 of 324 topics left in that project for include["Target Presentation.PDF"] alone).
  *
  * The project below is a small neutral copy of that situation (no customer content).
  */
