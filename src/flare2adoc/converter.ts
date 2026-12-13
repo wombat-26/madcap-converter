@@ -41,6 +41,7 @@ import {
   splitLabel as ruleSplitLabel,
   takeContainerLabel,
   videoSource,
+  equationTex,
 } from './rules';
 import type { GlossaryEntry, ImageSize } from './project';
 
@@ -239,6 +240,8 @@ export class FlareAsciiDocConverter {
   private warnings: string[] = [];
   private raws: { kind: 'mono' | 'kbd' | 'verb'; text: string }[] = [];
   private usesKbd = false;
+  private usesMath = false;
+  usesIndex = false;
   private docTitle: string | null = null;
   private lastSection = 0;
   /** Level of the last real heading (h1–h6) at top level; dropdown titles go one below it. */
@@ -275,12 +278,14 @@ export class FlareAsciiDocConverter {
       // included by the books of several targets: the book sets flare-book, flare-root and the variables
       h.push(...STANDARD_HEADER);
       if (this.usesKbd) h.push(':experimental:');
+      if (this.usesMath) h.push(':stem: latexmath');
       h.push('ifndef::flare-book[]', `:flare-root: ${rootRel}`);
       if (this.used.size && !this.env.inlineVariables) h.push('include::{flare-root}_variables.adoc[]');
       h.push('endif::flare-book[]');
     } else if (!this.env.book) {
       h.push(...STANDARD_HEADER);
       if (this.usesKbd) h.push(':experimental:');
+      if (this.usesMath) h.push(':stem: latexmath');
       if (this.snippetIncluded) h.push(`:flare-root: ${rootRel}`);
       if (this.used.size && !this.env.inlineVariables) h.push(`include::${rootRel}_variables.adoc[]`);
     }
@@ -387,6 +392,12 @@ export class FlareAsciiDocConverter {
         return [{ kind: 'block', text: "'''" }];
       case 'madcap:pagebreak':
         return [{ kind: 'block', text: '<<<' }];
+      case 'madcap:equation': {
+        const { tex } = equationTex(el);
+        if (tex === undefined) break;
+        this.usesMath = true;
+        return [{ kind: 'block', text: `[latexmath]\n++++\n${tex}\n++++` }];
+      }
       case 'figure':
         return this.figure(el, ctx);
       case 'madcap:dropdown':
@@ -1024,6 +1035,7 @@ export class FlareAsciiDocConverter {
   private inlineNode(n: AnyNode, ctx: Ctx): string {
     if (isText(n)) return lit(n.data);
     if (n.type === 'cdata') return lit(rawText([n]));
+    if (isEl(n) && n.tagName === 'madcap:keyword') return ctx.inLink ? '' : this.indexTerms(n);
     if (!isEl(n) || this.isDropped(n)) return '';
     const t = n.tagName;
     const idPrefix = n.attribs.id && t !== 'a' ? this.inlineAnchor(n.attribs.id, ctx) : '';
@@ -1036,6 +1048,26 @@ export class FlareAsciiDocConverter {
     }
     // own lines: ifndef/endif are line directives
     return this.raw('verb', `\uE0F0${cond}\uE0F1`) + out + this.raw('verb', `\uE0F2${cond}\uE0F1`);
+  }
+
+  /**
+   * Flare index keywords (term="A;B:Sub", ';' separates terms, ':' levels) as concealed AsciiDoc index
+   * terms; HTML shows nothing, Asciidoctor PDF builds the index from them.
+   */
+  private indexTerms(n: Element): string {
+    let out = '';
+    for (const term of (n.attribs.term || '').split(';')) {
+      let levels = term.split(':').map((l) => l.trim()).filter(Boolean);
+      if (!levels.length) continue;
+      if (levels.length > 3) levels = [levels[0], levels[1], levels.slice(2).join(': ')];
+      const attr = levels.map((l) => {
+        const v = l.replace(/\]/g, '\\]').replace(/\{/g, '\\{');
+        return /[,"=]|^\s|\s$/.test(v) ? `"${v.replace(/"/g, '\\"')}"` : v;
+      });
+      out += `indexterm:[${attr.join(',')}]`;
+    }
+    if (out) this.usesIndex = true;
+    return out;
   }
 
   private inlineAnchor(name: string, ctx: Ctx): string {
@@ -1067,6 +1099,12 @@ export class FlareAsciiDocConverter {
         return this.mono(n, ctx);
       case 'kbd':
         return this.kbd(n);
+      case 'madcap:equation': {
+        const { tex } = equationTex(n);
+        if (tex === undefined) return this.inline(n.children, ctx);
+        this.usesMath = true;
+        return `latexmath:[${tex.replace(/\]/g, '\\]').replace(/\s*\n\s*/g, ' ')}]`;
+      }
       case 'sup':
       case 'sub': {
         const mark = t === 'sup' ? '^' : '~';

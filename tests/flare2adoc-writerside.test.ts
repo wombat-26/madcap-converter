@@ -197,3 +197,18 @@ describe('flare2adoc → Writerside', () => {
     expect(report.missingMedia).toEqual([]);
   });
 });
+
+describe('equations', () => {
+  it('writes Flare equations as $…$ in the text and as a tex code block', () => {
+    const out = md('<h1>T</h1><p>From <MadCap:equation>$h_{dmin} = c$</MadCap:equation> on</p><MadCap:equation>$$\\frac{a}{b}$$</MadCap:equation>');
+    expect(out).toContain('From $h_{dmin} = c$ on');
+    expect(out).toContain('```tex\n\\frac{a}{b}\n```');
+  });
+});
+
+describe('subscript and superscript', () => {
+  it('writes <sub>/<sup> as <format style>', () => {
+    const out = md('<h1>T</h1><p>h<sub>min</sub> and m<sup>2</sup></p>');
+    expect(out).toContain('h<format style="subscript">min</format> and m<format style="superscript">2</format>');
+  });
+});
