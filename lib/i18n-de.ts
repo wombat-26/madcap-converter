@@ -66,6 +66,9 @@ export const de: Record<string, string> = {
   'glossary.adoc (own document)': 'glossary.adoc (eigenes Dokument)',
   'appendices/glossary.adoc (book appendix)': 'appendices/glossary.adoc (Anhang des Buchs)',
   'Dropdowns as collapsible blocks': 'Dropdowns als aufklappbare Blöcke',
+  'Apple SF Symbols for admonition icons': 'Apple SF Symbols für Hinweis-Symbole',
+  'Writes :icon-set: apple. The icons only appear where the SF Symbols font is installed (macOS). Off: standard font icons.':
+    'Schreibt :icon-set: apple. Die Symbole erscheinen nur, wo die Schrift SF Symbols installiert ist (macOS). Aus: Standard-Schriftsymbole.',
   'Off: dropdown titles become headings (recommended for PDF and books).':
     'Aus: Dropdown-Titel werden Überschriften (empfohlen für PDF und Bücher).',
   'A project folder also gets one book per Flare TOC (book-*.adoc) – drop the whole project folder (with Content and Project), not only Content.':

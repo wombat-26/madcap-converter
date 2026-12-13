@@ -55,6 +55,8 @@ export interface ConvertEnv {
   variables: Map<string, string>;
   /** Substitute variable values instead of emitting {attribute} references. */
   inlineVariables?: boolean;
+  /** Admonition icons from the Apple SF Symbols set (:icon-set: apple, macOS only); default: font icons. */
+  appleIcons?: boolean;
   topicIdFor(absTopic: string): string;
   anchorFor(absTopic: string, name: string): string;
   titleFor?(absTopic: string): string | undefined;
@@ -115,12 +117,15 @@ export function ifndefWrap(name: string, text: string): string {
   return `ifndef::${name}[]\n${text}\nendif::${name}[]`;
 }
 
-/** Attributes written into every document header. */
-export const STANDARD_HEADER = [
-  '// Display all admonitions with a font symbol & use the Apple SF-Symbols set:',
-  ':icons: font',
-  ':icon-set: apple',
-];
+/**
+ * Attributes written into every document header. Admonitions use font icons; with appleIcons the Apple
+ * SF Symbols set (:icon-set: apple), which needs the SF Symbols font and so only renders on macOS.
+ */
+export function standardHeader(appleIcons?: boolean): string[] {
+  return appleIcons
+    ? ['// Display all admonitions with a font symbol & use the Apple SF-Symbols set:', ':icons: font', ':icon-set: apple']
+    : [':icons: font'];
+}
 
 export interface ConvertResult {
   adoc: string;
@@ -276,14 +281,14 @@ export class FlareAsciiDocConverter {
     h.push(`= ${title}`);
     if (this.env.sharedTopic) {
       // included by the books of several targets: the book sets flare-book, flare-root and the variables
-      h.push(...STANDARD_HEADER);
+      h.push(...standardHeader(this.env.appleIcons));
       if (this.usesKbd) h.push(':experimental:');
       if (this.usesMath) h.push(':stem: latexmath');
       h.push('ifndef::flare-book[]', `:flare-root: ${rootRel}`);
       if (this.used.size && !this.env.inlineVariables) h.push('include::{flare-root}_variables.adoc[]');
       h.push('endif::flare-book[]');
     } else if (!this.env.book) {
-      h.push(...STANDARD_HEADER);
+      h.push(...standardHeader(this.env.appleIcons));
       if (this.usesKbd) h.push(':experimental:');
       if (this.usesMath) h.push(':stem: latexmath');
       if (this.snippetIncluded) h.push(`:flare-root: ${rootRel}`);

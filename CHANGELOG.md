@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **Apple SF Symbols are optional:** AsciiDoc headers now contain only `:icons: font`; `:icon-set: apple` (and its
+  comment) is written only with `--apple-icons` / the web option *Apple SF Symbols for admonition icons*, as
+  the SF Symbols font exists only on macOS. The text input now also passes the AsciiDoc options (dropdowns as
+  collapsible blocks, icons).
 - **Conditions follow Flare's rules for a target** (MadCap help, "Associating Conditions With Targets"):
   with exclusions, tags without a setting stay; with only included tags, every other tag is excluded; content
   is kept when one of its tags is included, otherwise left out when one of its tags is excluded. Before, content

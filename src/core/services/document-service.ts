@@ -53,9 +53,13 @@ export class DocumentService {
       const res = fromFile ? convertTopicFileToWriterside(options.inputPath!, wsOpts) : convertTopicHtmlToWriterside(content, wsOpts);
       return writersideResult(res);
     }
-    const res = fromFile
-      ? convertTopicFile(options.inputPath!, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions })
-      : convertTopicHtml(content, { excludeConditions: options.excludeConditions, includeConditions: options.includeConditions });
+    const adocOpts = {
+      excludeConditions: options.excludeConditions,
+      includeConditions: options.includeConditions,
+      collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
+      appleIcons: options.asciidocOptions?.useAppleIcons === true,
+    };
+    const res = fromFile ? convertTopicFile(options.inputPath!, adocOpts) : convertTopicHtml(content, adocOpts);
     return adocResult(res);
   }
 
@@ -79,6 +83,7 @@ export class DocumentService {
       includeConditions: options.includeConditions,
       inlineVariables: options.variableOptions?.extractVariables === false ? true : undefined,
       collapsible: options.asciidocOptions?.useCollapsibleBlocks === true,
+      appleIcons: options.asciidocOptions?.useAppleIcons === true,
     });
     const result = adocResult(res);
     if (outputPath) {
@@ -94,7 +99,7 @@ export class DocumentService {
           join(dirname(inputPath), rel.replace(/\.adoc$/, '.htm')),
           rel,
           { format: g.glossaryFormat, title: g.glossaryTitle },
-          options,
+          { ...options, appleIcons: options.asciidocOptions?.useAppleIcons === true },
         );
         if (glossaryAdoc) {
           await mkdir(dirname(join(dirname(outputPath), rel)), { recursive: true });

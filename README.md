@@ -100,6 +100,7 @@ npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 | `--snippet-files` | Write block snippets once as files and include them (AsciiDoc `_snippets/` with `include::`, Writerside `<snippet>` topic files with `<include>`) instead of repeating them. |
 | `--keep-conditions` | Keep conditions: topics once; AsciiDoc `ifndef`/`endif` with a book per target, Writerside instance filters with an instance per target. See *Keeping conditions*. |
 | `--inline-variables` | Write variable values instead of references. |
+| `--apple-icons` | AsciiDoc: admonition icons from the Apple SF Symbols set (`:icon-set: apple`), visible only where the SF Symbols font is installed (macOS). Default: font icons (`:icons: font`). |
 | `--rename` | Name output files after the topic title, links included. |
 | `--collapsible` | AsciiDoc: keep dropdowns collapsible. Default: the dropdown title becomes a heading. |
 | `--writerside` | Write a Writerside module instead of AsciiDoc. |
@@ -168,6 +169,8 @@ missing in the Flare source become comments.
   renders them.
 * **Admonitions** from `div.note|tip|warning|important|caution|example` and label paragraphs.
 * **Dropdowns** as headings or collapsible blocks.
+* **Admonition icons:** font icons (`:icons: font`) everywhere; optionally Apple SF Symbols (`--apple-icons`,
+  web option *Apple SF Symbols for admonition icons*), which only render on macOS.
 * **Images** with sizes from the HTML or the project stylesheet; **tables** with spans, header rows, column
   widths and nesting; code, equations (LaTeX → `latexmath` in AsciiDoc, `$…$` / `tex` blocks in Writerside), videos (HTML5, YouTube, Vimeo), footnotes, keyboard keys, Unicode file names.
 * **Word documents**: one topic per chapter with a TOC (book or instance); API paths, URLs, method lines and
