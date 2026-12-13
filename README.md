@@ -165,7 +165,7 @@ missing in the Flare source become comments.
 * **Admonitions** from `div.note|tip|warning|important|caution|example` and label paragraphs.
 * **Dropdowns** as headings or collapsible blocks.
 * **Images** with sizes from the HTML or the project stylesheet; **tables** with spans, header rows, column
-  widths and nesting; code, videos (HTML5, YouTube, Vimeo), footnotes, keyboard keys, Unicode file names.
+  widths and nesting; code, equations (LaTeX → `latexmath` in AsciiDoc, `$…$` / `tex` blocks in Writerside), videos (HTML5, YouTube, Vimeo), footnotes, keyboard keys, Unicode file names.
 * **Word documents**: one topic per chapter with a TOC (book or instance); API paths, URLs, method lines and
   JSON/XML in normal paragraphs become code blocks; `{{ name }}` placeholders become variables.
 

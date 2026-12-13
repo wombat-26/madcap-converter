@@ -459,6 +459,7 @@ function buildBook(
     lines.push(`:leveloffset: ${it.depth}`, '', convertForBook(it.file, inBook).trimEnd(), '');
   }
   lines.push(':leveloffset: 0', '');
+  if (lines.some((l) => /latexmath(:\[|\])/.test(l))) lines.splice(lines.indexOf(':experimental:') + 1, 0, ':stem: latexmath');
   const file = join(outDir, `book-${slug(name)}.adoc`);
   writeFileSync(file, lines.join('\n'), 'utf8');
   return file;

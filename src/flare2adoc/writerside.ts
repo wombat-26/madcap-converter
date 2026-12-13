@@ -34,6 +34,7 @@ import {
   tableModel,
   takeContainerLabel,
   videoSource,
+  equationTex,
 } from './rules';
 import { classes, fsPath, imageDimensions, isEl, isExternalUrl, isText, isWsText, rawText, relPosix, safeDecodeUri, slug } from './util';
 
@@ -299,6 +300,11 @@ export class FlareWritersideConverter {
         return [{ kind: 'block', text: '---' }];
       case 'madcap:pagebreak':
         return [];
+      case 'madcap:equation': {
+        const { tex } = equationTex(el);
+        if (tex === undefined) break;
+        return [{ kind: 'block', text: '```tex\n' + tex + '\n```' }];
+      }
       case 'figure':
         return this.figure(el, ctx);
       case 'madcap:dropdown': {
@@ -753,6 +759,17 @@ export class FlareWritersideConverter {
         return this.mono(n);
       case 'kbd':
         return this.kbd(n);
+      case 'sub':
+      case 'sup': {
+        // Writerside has no <sub>/<sup>: <format style="subscript|superscript">
+        const inner = this.inline(n.children, ctx).trim();
+        return inner ? `<format style="${n.tagName === 'sub' ? 'subscript' : 'superscript'}">${inner}</format>` : '';
+      }
+      case 'madcap:equation': {
+        const { tex } = equationTex(n);
+        if (tex === undefined) return this.inline(n.children, ctx);
+        return '$' + tex.replace(/\s*\n\s*/g, ' ') + '$';
+      }
       case 's':
       case 'strike':
       case 'del':

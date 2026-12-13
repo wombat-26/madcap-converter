@@ -216,4 +216,33 @@ describe('flare2adoc', () => {
       '= T\n// Display all admonitions with a font symbol & use the Apple SF-Symbols set:\n:icons: font\n:icon-set: apple\n\n. a\n.. b\n',
     );
   });
+
+  it('writes Flare equations (LaTeX) as latexmath, inline and as a block', () => {
+    const res = convertTopicHtml(
+      '<html xmlns:MadCap="http://www.madcapsoftware.com/Schemas/MadCap.xsd"><body><h1>T</h1>' +
+        '<p>From <MadCap:equation>$h_{dmin} = h_p/(100\\%+d_h)-c$</MadCap:equation> to [x]</p>' +
+        '<MadCap:equation>$$\\frac{a}{b} = c_{x}$$</MadCap:equation><p>After <MadCap:equation>$a[1]$</MadCap:equation></p></body></html>',
+    );
+    expect(res.adoc).toContain(':stem: latexmath');
+    expect(res.adoc).toContain('From latexmath:[h_{dmin} = h_p/(100\\%+d_h)-c] to [x]');
+    expect(res.adoc).toContain('[latexmath]\n++++\n\\frac{a}{b} = c_{x}\n++++');
+    expect(res.adoc).toContain('latexmath:[a[1\\]]');
+    const dir = mkdtempSync(join(tmpdir(), 'eq-'));
+    const f = join(dir, 'eq.adoc');
+    require('fs').writeFileSync(f, res.adoc);
+    const r = render(f);
+    rmSync(dir, { recursive: true, force: true });
+    expect(r.messages).toEqual([]);
+    expect(r.$.html()).toContain('\\(h_{dmin} = h_p/(100\\%+d_h)-c\\)');
+    expect(r.$.html()).toContain('\\(a[1]\\)');
+  });
+
+  it('keeps micro content in the topic without its id anchor', () => {
+    const res = convertTopicHtml(
+      '<html xmlns:MadCap="http://www.madcapsoftware.com/Schemas/MadCap.xsd"><body><h1>T</h1>' +
+        '<MadCap:microContent id="microcontent1"><p>Shown in the topic.</p></MadCap:microContent></body></html>',
+    );
+    expect(res.adoc).toContain('Shown in the topic.');
+    expect(res.adoc).not.toContain('microcontent1');
+  });
 });
