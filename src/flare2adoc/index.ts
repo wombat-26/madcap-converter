@@ -8,7 +8,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, relative, resolve } from 'path';
-import { FlareAsciiDocConverter, STANDARD_HEADER, type ConvertEnv } from './converter';
+import { FlareAsciiDocConverter, standardHeader, type ConvertEnv } from './converter';
 import { anchorTexts, clearCache, conditionFilter, isTopicFile, loadDoc, loadHtml, type ConditionOptions, type LoadedDoc } from './preprocess';
 import { conditionAttribute } from './conditions';
 import { loadConditionTags, loadGlossary, loadImageClassSizes, loadProject, parseToc, selectTocs, tocTopicLinks, type FlareProject, type GlossaryEntry, type TocEntry } from './project';
@@ -50,6 +50,8 @@ export interface Flare2AdocOptions {
   knownConditions?: string[];
   /** Write variable values into the text instead of {attribute} references. */
   inlineVariables?: boolean;
+  /** Admonition icons from the Apple SF Symbols set (`:icon-set: apple`), which renders only on macOS. Default false. */
+  appleIcons?: boolean;
   /** Name output files after the topic title (h1), e.g. "first-document.adoc" (default false). */
   renameFiles?: boolean;
   /** Keep dropdowns collapsible instead of turning their titles into headings (default false). */
@@ -273,6 +275,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
     outRelFor: options.renameFiles ? (p) => outRelOf.get(p) : undefined,
     variables: project.variables,
     inlineVariables: options.inlineVariables,
+    appleIcons: options.appleIcons,
     topicIdFor: (p) => topicIdFor(project, p),
     anchorFor,
     titleFor: (p) => titles.get(p),
@@ -379,7 +382,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
 
   if (keep && options.books !== false) {
     bookTargets.forEach((t, i) => {
-      const book = buildSharedBook(t, project, titles, outRelOf, topicConditions, bookFilters[i], combos, outDir, usesVars);
+      const book = buildSharedBook(t, project, titles, outRelOf, topicConditions, bookFilters[i], combos, outDir, usesVars, options.appleIcons);
       if (book) report.books.push(book);
       else report.warnings.push(`book "${t.name}": no topics in its TOC`);
     });
@@ -393,7 +396,7 @@ export function convertProject(input: string, outDir: string, options: Flare2Ado
           inBook,
         };
         return new FlareAsciiDocConverter(env).convert(loadDoc(f, loadOpts).body).adoc;
-      }, conditionFilter(options), snippetOut.size > 0);
+      }, conditionFilter(options), snippetOut.size > 0, options.appleIcons);
       if (book) report.books.push(book);
     }
   }
@@ -414,6 +417,7 @@ function buildBook(
   convertForBook: (file: string, inBook: (p: string) => boolean) => string,
   dropped?: (conditions: string | undefined) => boolean,
   flareRoot = false,
+  appleIcons = false,
 ): string | null {
   const name = basename(tocFile, extname(tocFile));
   const resolveTitle = (t: string | undefined) =>
@@ -448,7 +452,7 @@ function buildBook(
   if (!members.size) return null;
 
   // 2. write the book
-  const lines: string[] = [`= ${name}`, ...STANDARD_HEADER, ':doctype: book', ':toc: left', ':toclevels: 3', ':experimental:'];
+  const lines: string[] = [`= ${name}`, ...standardHeader(appleIcons), ':doctype: book', ':toc: left', ':toclevels: 3', ':experimental:'];
   if (flareRoot) lines.push(':flare-root:'); // snippet files refer to images from the output root
   if (usesVars) lines.push('include::_variables.adoc[]');
   lines.push('');
@@ -539,6 +543,7 @@ function convertLoaded(
     outDocRel: basename(doc.path).replace(/\.html?$/i, '.adoc'),
     variables: project.variables,
     inlineVariables: options.inlineVariables ?? !inProject,
+    appleIcons: options.appleIcons,
     topicIdFor: (p) => 'topic-' + slug(basename(p, extname(p))),
     anchorFor: (_t, n) => sanitizeId(n),
     titleFor: (p) => info(p)?.title ?? undefined,
@@ -574,7 +579,7 @@ export function renderGlossaryDocument(
   docPath: string,
   outDocRel: string,
   glossary: GlossaryFileOptions = {},
-  conditions: { excludeConditions?: string[]; includeConditions?: string[]; conditionExpression?: string; knownConditions?: string[] } = {},
+  conditions: { excludeConditions?: string[]; includeConditions?: string[]; conditionExpression?: string; knownConditions?: string[]; appleIcons?: boolean } = {},
 ): string | null {
   const { excludeConditions, includeConditions, conditionExpression, knownConditions } = conditions;
   const entries = loadGlossary(project.root);
@@ -588,6 +593,7 @@ export function renderGlossaryDocument(
     outDocRel,
     variables: project.variables,
     inlineVariables: true,
+    appleIcons: conditions.appleIcons,
     topicIdFor: (p) => topicIdFor(project, p),
     anchorFor: (_t, n) => sanitizeId(n),
     fallbackTitle: title,
@@ -617,6 +623,7 @@ function buildSharedBook(
   combos: Map<string, string>,
   outDir: string,
   usesVars: boolean,
+  appleIcons = false,
 ): string | null {
   const resolveTitle = (t: string | undefined) =>
     (t || '').replace(/\[%=([\w.]+)%\]/g, (_, v) => target.variables?.get(v) ?? project.variables.get(v) ?? '').trim();
@@ -647,7 +654,7 @@ function buildSharedBook(
   walk(parseToc(target.toc, project, dropped), 1);
   if (!members.size) return null;
 
-  const lines: string[] = [`= ${target.name}`, ...STANDARD_HEADER, ':doctype: book', ':toc: left', ':toclevels: 3', ':experimental:'];
+  const lines: string[] = [`= ${target.name}`, ...standardHeader(appleIcons), ':doctype: book', ':toc: left', ':toclevels: 3', ':experimental:'];
   lines.push('// the topics are included: paths start here, variables come from this book', ':flare-book:', ':flare-root:');
   if (usesVars) lines.push('include::_variables.adoc[]');
   if (target.variables?.size) {

@@ -13,6 +13,8 @@ export interface ConversionOptions {
   asciidocOptions?: {
     /** dropdowns as collapsible blocks instead of headings (default false) */
     useCollapsibleBlocks?: boolean
+    /** admonition icons from Apple SF Symbols (:icon-set: apple, macOS only; default false) */
+    useAppleIcons?: boolean
     includeChapter?: boolean
     enableValidation?: boolean
     validationStrictness?: 'strict' | 'normal' | 'lenient'
