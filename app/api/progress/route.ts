@@ -22,8 +22,8 @@ export async function POST(request: NextRequest) {
     // Import ProgressSessionManager with error handling
     let ProgressSessionManager: any
     try {
-      const module = await import('../../../services/ProgressSessionManager')
-      ProgressSessionManager = module.ProgressSessionManager
+      const sessionModule = await import('../../../services/ProgressSessionManager')
+      ProgressSessionManager = sessionModule.ProgressSessionManager
       console.log('📊 [Progress API] ProgressSessionManager imported successfully')
     } catch (importError) {
       console.error('❌ [Progress API] Failed to import ProgressSessionManager:', importError)

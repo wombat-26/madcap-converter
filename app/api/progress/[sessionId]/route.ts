@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { sessionId: string } }
+  { params }: { params: Promise<{ sessionId: string }> }
 ) {
-  const { sessionId } = params
+  const { sessionId } = await params
   
   if (!sessionId) {
     return new NextResponse('Session ID is required', { status: 400 })

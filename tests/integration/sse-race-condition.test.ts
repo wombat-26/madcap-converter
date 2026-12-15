@@ -18,7 +18,7 @@ describe('SSE Session Race Condition Fix', () => {
     
     // Immediately try to connect SSE (simulating race condition)
     const connectRequest = new NextRequest(`http://localhost:3000/api/progress/${sessionId}`)
-    const connectResponse = await connectSSE(connectRequest, { params: { sessionId } })
+    const connectResponse = await connectSSE(connectRequest, { params: Promise.resolve({ sessionId }) })
     
     expect(connectResponse.status).toBe(200)
     expect(connectResponse.headers.get('Content-Type')).toBe('text/event-stream')
@@ -37,7 +37,7 @@ describe('SSE Session Race Condition Fix', () => {
     // Create multiple concurrent SSE connections
     const connectionPromises = Array(5).fill(null).map(async (_, index) => {
       const request = new NextRequest(`http://localhost:3000/api/progress/${sessionId}`)
-      const response = await connectSSE(request, { params: { sessionId } })
+      const response = await connectSSE(request, { params: Promise.resolve({ sessionId }) })
       return { index, status: response.status }
     })
     
@@ -61,7 +61,7 @@ describe('SSE Session Race Condition Fix', () => {
     // Try to connect with a guessed session ID (won't exist)
     const fakeSessionId = 'test-session-123'
     const connectRequest = new NextRequest(`http://localhost:3000/api/progress/${fakeSessionId}`)
-    const connectResponse = await connectSSE(connectRequest, { params: { sessionId: fakeSessionId } })
+    const connectResponse = await connectSSE(connectRequest, { params: Promise.resolve({ sessionId: fakeSessionId }) })
     
     // Should get 404 for non-existent session
     expect(connectResponse.status).toBe(404)
@@ -72,7 +72,7 @@ describe('SSE Session Race Condition Fix', () => {
     
     // Connect to the real session
     const realConnectRequest = new NextRequest(`http://localhost:3000/api/progress/${sessionId}`)
-    const realConnectResponse = await connectSSE(realConnectRequest, { params: { sessionId } })
+    const realConnectResponse = await connectSSE(realConnectRequest, { params: Promise.resolve({ sessionId }) })
     
     expect(realConnectResponse.status).toBe(200)
   })
@@ -94,7 +94,7 @@ describe('SSE Session Race Condition Fix', () => {
     await new Promise(resolve => setTimeout(resolve, 100))
     
     const connectRequest = new NextRequest(`http://localhost:3000/api/progress/${sessionId}`)
-    const connectResponse = await connectSSE(connectRequest, { params: { sessionId } })
+    const connectResponse = await connectSSE(connectRequest, { params: Promise.resolve({ sessionId }) })
     
     expect(connectResponse.status).toBe(200)
   })
