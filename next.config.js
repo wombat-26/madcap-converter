@@ -5,12 +5,8 @@ const pkg = require('./package.json')
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  swcMinify: true,
   typescript: {
     tsconfigPath: './tsconfig.ui.json',
-  },
-  eslint: {
-    ignoreDuringBuilds: true,
   },
   env: {
     // version plus build number (counted up by .githooks/pre-commit), e.g. 1.2.0+57
@@ -18,24 +14,11 @@ const nextConfig = {
   },
   // Server-side rendering for API routes
   images: {
-    domains: ['*'],
     unoptimized: true
   },
-  // Webpack dev server configuration for stability
-  webpack: (config, { dev }) => {
-    if (dev) {
-      // Optimize for large batch operations
-      config.watchOptions = {
-        poll: 1000,
-        aggregateTimeout: 300,
-        ignored: /node_modules/,
-      }
-      // Increase memory allocation for webpack
-      config.infrastructureLogging = {
-        level: 'error'
-      }
-    }
-    return config
+  // This folder is the project root, also when a parent folder has its own lockfile
+  turbopack: {
+    root: import.meta.dirname,
   },
   // Experimental features for large file handling
   experimental: {
