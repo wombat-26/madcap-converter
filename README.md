@@ -354,8 +354,8 @@ I provide this tool on GitHub at <https://github.com/wombat-26/madcap-converter>
 If your documentation team needs support moving to docs-as-code and CI, I would be glad to get to know you.
 Email: [meckardt@me.com](mailto:meckardt@me.com)
 
-Matthias Eckardt – [CV (English)](https://wombat-26.github.io/me/cv-english.html) ·
-[Lebenslauf (Deutsch)](https://wombat-26.github.io/me/)
+Matthias Eckardt – [CV (English)](https://quelltext-klartext.de/me/cv-english.html) ·
+[Lebenslauf (Deutsch)](https://quelltext-klartext.de/me/)
 
 ## License
 

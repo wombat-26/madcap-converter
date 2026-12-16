@@ -142,7 +142,7 @@ function HelpEnglish() {
               </p>
               <p>
                 Matthias Eckardt –{' '}
-                <a href="https://wombat-26.github.io/me/cv-english.html" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">CV</a>
+                <a href="https://quelltext-klartext.de/me/cv-english.html" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">CV</a>
               </p>
             </section>
           </div>
@@ -262,7 +262,7 @@ function HelpGerman() {
               </p>
               <p>
                 Matthias Eckardt –{' '}
-                <a href="https://wombat-26.github.io/me/" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">Lebenslauf</a>
+                <a href="https://quelltext-klartext.de/me/" className="text-primary underline underline-offset-2 hover:no-underline" target="_blank" rel="noreferrer">Lebenslauf</a>
               </p>
             </section>
           </div>
