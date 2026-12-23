@@ -248,7 +248,7 @@ instances without it:
 Checked the same way on 29 instances of 8 projects (the topic text of each instance with its filters applied
 against the resolved target): no differences apart from those two cases, dropdowns written as `<chapter>`
 instead of a heading where conditional content follows them, and topic file names with a `-2` suffix where all
-topics of the project are written. The Writerside builder itself was not run.
+topics of the project are written.
 
 ## Known limitations
 
@@ -259,7 +259,7 @@ What the converter cannot do (yet), so you know where manual work remains.
 * **Snippets are inserted by default:** each topic gets its own copy of the snippet text. With
   `--snippet-files` block snippets become files, except those that contain headings, anchors, dropdowns or links
   to other topics, those used inside lists, tables or boxes, and inline snippets (`snippetText`); these stay
-  inserted. The Writerside include has not been run through the Writerside builder.
+  inserted.
 * **Targets (`.fltar`) are read only for what decides the content:** condition expression, master TOC and
   variable overrides. Skins, page layouts, stylesheets and output formats do not apply to AsciiDoc or
   Writerside. Without `--targets` (or the web switch) targets are ignored and one selection applies to the
@@ -270,8 +270,7 @@ What the converter cannot do (yet), so you know where manual work remains.
   dialog still lists them and does not mark them.
 * **Kept conditions:** conditional text inside a heading, title, term or link text stays unconditional, with
   a warning (AsciiDoc line directives cannot go there; for Writerside the same rule applies). Links to a topic
-  that a target leaves out stay links to the topic file, where the resolved output shows plain text. The
-  Writerside output was not built with the Writerside builder.
+  that a target leaves out stay links to the topic file, where the resolved output shows plain text.
 * **Dropped Flare elements:** index keywords in Writerside (Writerside has no index), concepts and concept/keyword links, related
   topics, relationship tables (`.flrtb`), mini-TOC, breadcrumbs, search bar, menu, topic toolbar, QR codes,
   micro content and other skin/output proxies are removed without replacement.
