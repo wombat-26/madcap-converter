@@ -2,7 +2,7 @@
 /**
  * flare2adoc – convert a MadCap Flare project (or a single topic) to AsciiDoc.
  *
- *   npx tsx src/flare2adoc/cli.ts <project-dir|topic.htm> <out> [options]
+ *   bun src/flare2adoc/cli.ts <project-dir|topic.htm> <out> [options]
  *
  * Options
  *   --exclude <Set.Tag>    exclude a condition tag (repeatable)
