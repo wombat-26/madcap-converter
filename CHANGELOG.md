@@ -5,7 +5,7 @@ All notable changes to the MadCap Converter project will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.2.0+42] - 2026-12-12
 
 ### Changed
 - **Apple SF Symbols are optional:** AsciiDoc headers now contain only `:icons: font`; `:icon-set: apple` (and its
