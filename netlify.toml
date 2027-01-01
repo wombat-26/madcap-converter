@@ -1,11 +1,13 @@
 [build]
-  command = "npm run build"
+  command = "bun run build"
   publish = ".next"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 
 [build.environment]
+  # Bun installs the packages and starts the build; next build and the functions run on Node.js
+  BUN_VERSION = "1.5.0"
   NEXT_PRIVATE_TARGET = "server"
 
 [[headers]]

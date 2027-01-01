@@ -44,9 +44,9 @@ for JetBrains IDEs, but its future depends on a single vendor.
 ## Web app
 
 ```bash
-npm install
-npm run dev            # development server on http://localhost:3000
-npm run build && npm start   # production build
+bun install
+bun run dev            # development server on http://localhost:3000
+bun run build && bun run start   # production build
 ```
 
 1. Choose the output format: **AsciiDoc** or **Writerside Markdown**.
@@ -71,24 +71,24 @@ Details:
 * The interface follows the browser language (German or English); the DE | EN switch in the header keeps a
   choice. The circled question mark opens a short guide.
 * The version in the header carries a build number (`v1.2.0+22`), counted up by the pre-commit hook in
-  `.githooks/` (enabled by `npm install`).
+  `.githooks/` (enabled by `bun install`).
 
 ## Command line
 
 ```bash
 # Flare project to AsciiDoc: every topic, images/videos, _variables.adoc, one book per TOC
-npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --validate
+bun src/flare2adoc/cli.ts "/path/to/Flare Project" out --validate
 
 # Flare project to a Writerside module
-npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside
+bun src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside
 
 # one output folder per Flare target (its conditions, master TOC and variables apply)
-npx tsx src/flare2adoc/cli.ts --list-targets "/path/to/Flare Project" x       # list the targets
-npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --targets          # all targets
-npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --target "Manual"  # one target (repeatable)
+bun src/flare2adoc/cli.ts --list-targets "/path/to/Flare Project" x       # list the targets
+bun src/flare2adoc/cli.ts "/path/to/Flare Project" out --targets          # all targets
+bun src/flare2adoc/cli.ts "/path/to/Flare Project" out --target "Manual"  # one target (repeatable)
 
 # a single topic (snippets and variables are resolved when it lives in a Flare project)
-npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
+bun src/flare2adoc/cli.ts "/path/to/Flare Project/Content/Topic.htm" out
 ```
 
 | Option | Effect |
@@ -299,7 +299,7 @@ What the converter cannot do (yet), so you know where manual work remains.
 
 ### Web app (Netlify)
 * **Upload limit:** the text of a project must stay below about 4 MB compressed and the conversion below 60 s per
-  request; larger projects need a local run (`npm run dev`) or the CLI. Pictures stay in the browser and do not
+  request; larger projects need a local run (`bun run dev`) or the CLI. Pictures stay in the browser and do not
   count.
 * **Live progress** (SSE) is unreliable on hosted functions; the result is complete when the ZIP downloads.
 * **Languages:** the interface is German and English; messages coming from the server (conversion errors,
@@ -335,10 +335,13 @@ Word (.docx) -> mammoth -> HTML +--> src/flare2adoc (preprocess -> rules -> Asci
 ## Development
 
 ```bash
-npm test                 # all Jest tests
-npm test -- tests/flare2adoc.test.ts
-npm run lint
+bun run test             # all Jest tests
+bun run test tests/flare2adoc.test.ts
+bun run lint
 ```
+
+Use `bun run test`, not `bun test`: the latter starts Bun's own test runner instead of Jest. Node.js is still
+needed: Next.js, Jest and the pre-commit hook run on it, and so do the Netlify functions.
 
 Core tests: `tests/flare2adoc.test.ts` and `tests/flare2adoc-writerside.test.ts` (fixture project in
 `tests/fixtures/flare2adoc-project`), `tests/word-in-browser.test.ts`. Reference runs on two real projects (88 and

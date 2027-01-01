@@ -10,20 +10,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Development
-npm run dev           # Next.js development server (port 3000)
-npm run build         # Build for production
-npm start             # Production server
-npm run clean         # Clean build artifacts
-npm run clean:cache   # Clean all caches
+bun run dev           # Next.js development server (port 3000)
+bun run build         # Build for production
+bun run start         # Production server
+bun run clean         # Clean build artifacts
+bun run clean:cache   # Clean all caches
 
 # Testing
-npm test              # Run all tests
-npm run test:api      # API tests only
-npm run test:components # Component tests only
-npm run test:coverage # Generate coverage report
+bun run test          # Run all tests (not `bun test`, that is Bun's own runner)
+bun run test:api      # API tests only
+bun run test:components # Component tests only
+bun run test:coverage # Generate coverage report
 
 # Code Quality
-npm run lint          # ESLint checks
+bun run lint          # ESLint checks
 ```
 
 ## Architecture
@@ -53,7 +53,7 @@ WritersideMarkdownConverter …) were removed in December 2026.
   `targets.ts` (`.fltar`: condition expression, TOC with Flare's fallback, variable overrides) → one folder per
   target; `conditions.ts`: Flare's include/exclude rules and the expression evaluator (and/or/not); tags not
   defined in `Project/ConditionTagSets/*.flcts` are ignored, as in Flare
-- CLI: `npx tsx src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--include Set.Tag] [--collapsible] [--targets | --target Name] [--list-targets] [--keep-conditions] [--snippet-files] [--validate]`
+- CLI: `bun src/flare2adoc/cli.ts <project|topic.htm> <out> [--writerside] [--exclude Set.Tag] [--include Set.Tag] [--collapsible] [--targets | --target Name] [--list-targets] [--keep-conditions] [--snippet-files] [--validate]`
 - Kept conditions (`keepConditions`): preprocess marks `data-flare-cond`; AsciiDoc: topics once with
   `ifndef::flare-drop-…[]`, books include topics and set the attributes (`buildSharedBook`); Writerside: one
   module, `<if instance="!…">` / `instance` on `<li>`/`<tr>`, one `.tree` per target (`instanceFilter`)
@@ -100,10 +100,10 @@ Batch conversion with all options:
 ### Running a Single Test
 ```bash
 # Run specific test file
-npm test -- path/to/test.test.ts
+bun run test path/to/test.test.ts
 
 # Run tests matching pattern
-npm test -- --testNamePattern="should convert"
+bun run test --testNamePattern="should convert"
 
 # Debug test
 node --inspect-brk node_modules/.bin/jest --runInBand path/to/test.test.ts
@@ -121,8 +121,8 @@ curl -F "files=@file1.html" -F "files=@file2.html" -F "format=asciidoc" \
 
 ### Checking a Real Project
 ```bash
-npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out --validate      # AsciiDoc, Asciidoctor messages
-npx tsx src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside  # Writerside module
+bun src/flare2adoc/cli.ts "/path/to/Flare Project" out --validate      # AsciiDoc, Asciidoctor messages
+bun src/flare2adoc/cli.ts "/path/to/Flare Project" out-ws --writerside  # Writerside module
 ```
 
 ## TypeScript Configuration

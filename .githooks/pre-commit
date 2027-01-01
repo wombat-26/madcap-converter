@@ -1,6 +1,6 @@
 #!/bin/sh
 # Counts the build number in package.json up by one for every commit
-# (shown in the app as v<version>+<build>). Activated by `npm install`
+# (shown in the app as v<version>+<build>). Activated by `bun install`
 # (script "prepare": git config core.hooksPath .githooks).
 node -e '
 const fs = require("fs");
