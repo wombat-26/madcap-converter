@@ -43,6 +43,8 @@ for JetBrains IDEs, but its future depends on a single vendor.
 
 ## Web app
 
+You need [Bun](https://bun.sh) and Node.js.
+
 ```bash
 bun install
 bun run dev            # development server on http://localhost:3000
