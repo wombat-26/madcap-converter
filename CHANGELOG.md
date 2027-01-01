@@ -5,6 +5,22 @@ All notable changes to the MadCap Converter project will be documented in this f
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0+54] - 2027-01-01
+
+### Security
+- **zod 4.6.7** (GHSA-mrhx-c7xc-m3w5): zod 3 could run out of memory while checking oversized input.
+
+### Changed
+- **Bun instead of npm:** [Bun](https://bun.sh) installs the packages, starts the build (also on Netlify) and runs
+  the command line tool (`bun src/flare2adoc/cli.ts …`). Node.js is still needed: Next.js, Jest, the pre-commit
+  hook and the Netlify functions run on it. Run the tests with `bun run test`, not `bun test`.
+- **Next.js 16, React 19 and ESLint 9:** the build uses Turbopack, ESLint the flat config `eslint.config.mjs`.
+
+### Added
+- `bun.lock` is in the repository, so every build installs the same package versions. Before, the lockfile was
+  ignored by Git.
+- Astryx CLI as a development dependency, with its guidance in `CLAUDE.md`.
+
 ## [1.2.0+42] - 2026-12-12
 
 ### Changed
