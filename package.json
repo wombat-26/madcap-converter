@@ -1,7 +1,7 @@
 {
   "name": "madcap-converter",
   "version": "1.2.0",
-  "build": 52,
+  "build": 53,
   "description": "Convert MadCap Flare projects and Word documents to AsciiDoc and Writerside Markdown (web app and CLI).",
   "author": "Matthias Eckardt <meckardt@me.com>",
   "license": "ISC",
@@ -68,6 +68,7 @@
     "zustand": "^5.0.7"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.25",
     "@jest/globals": "^29.7.0",
     "@testing-library/jest-dom": "^6.1.5",
     "@testing-library/dom": "^10.4.0",
