@@ -26,6 +26,20 @@ bun run test:coverage # Generate coverage report
 bun run lint          # ESLint checks
 ```
 
+## Git Commits
+
+Claude must not appear as author, committer or co-author (GitHub lists it as a contributor otherwise).
+Cloud sessions start with the Git identity `Claude <noreply@anthropic.com>`, so before the first commit in a
+cloud session run:
+
+```bash
+git config user.name "Matthias Eckardt"
+git config user.email "201438304+wombat-26@users.noreply.github.com"
+```
+
+- No `Co-Authored-By: Claude`, `Claude-Session` or "Generated with Claude Code" lines in commits or pull requests
+- Check before pushing: `git log origin/main..HEAD --format='%an <%ae> | %cn <%ce>%n%b'`
+
 ## Architecture
 
 ### Core Conversion Flow
